@@ -3,7 +3,7 @@
     <div class="page-head">
       <h1>Интеграционные потоки</h1>
       <RegistryPageActions
-        primary-label="Добавить поток"
+        primary-label="Добавить"
         :primary-to="linkTo('/integrations/new')"
         :show-primary="canWrite"
         :show-export="canExport"

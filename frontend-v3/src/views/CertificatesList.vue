@@ -3,7 +3,7 @@
     <div class="page-head">
       <h1>Реестр сертификатов</h1>
       <RegistryPageActions
-        primary-label="Добавить запись"
+        primary-label="Добавить"
         :primary-to="linkTo('/certificates/new')"
         :show-primary="canWrite"
         :show-export="canExport"

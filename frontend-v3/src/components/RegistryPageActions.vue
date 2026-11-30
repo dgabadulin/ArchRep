@@ -131,7 +131,7 @@ defineEmits(['export', 'bulk', 'toggle-cols', 'close-cols', 'toggle-col', 'prima
   outline-offset: 2px;
 }
 .registry-primary {
-  min-width: 200px;
+  min-width: 160px;
   height: 36px;
   display: inline-flex;
   align-items: center;

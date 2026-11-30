@@ -3,7 +3,7 @@
     <div class="page-head">
       <h1>Пользователи</h1>
       <RegistryPageActions
-        primary-label="Добавить пользователя"
+        primary-label="Добавить"
         :show-primary="canWrite"
         :show-export="canExport"
         :export-loading="excelLoading"

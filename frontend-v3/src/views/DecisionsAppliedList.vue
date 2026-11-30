@@ -3,7 +3,7 @@
     <div class="page-head">
       <h1>Архитектурные заключения</h1>
       <RegistryPageActions
-        primary-label="Добавить решение"
+        primary-label="Добавить"
         :primary-to="linkTo('/decisions/applied/new')"
         :show-primary="canWrite"
         :show-export="canExport"

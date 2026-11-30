@@ -3,7 +3,7 @@
     <div class="page-head">
       <h1>Реестр функций ИС</h1>
       <RegistryPageActions
-        primary-label="Добавить функцию"
+        primary-label="Добавить"
         :primary-to="linkTo('/system-functions/new')"
         :show-primary="canWrite"
         :show-export="canExport"

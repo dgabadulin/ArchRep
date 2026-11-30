@@ -3,7 +3,7 @@
     <div class="page-head">
       <h1>Продукты</h1>
       <RegistryPageActions
-        primary-label="Добавить продукт"
+        primary-label="Добавить"
         :primary-to="linkTo('/business-services/new')"
         :show-primary="canWrite"
         :columns="columns"

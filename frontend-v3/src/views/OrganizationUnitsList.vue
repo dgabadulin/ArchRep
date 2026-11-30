@@ -3,7 +3,7 @@
     <div class="page-head">
       <h1>Организационные единицы</h1>
       <RegistryPageActions
-        primary-label="Добавить орг. единицу"
+        primary-label="Добавить"
         :primary-to="linkTo('/organization-units/new')"
         :show-primary="canWrite"
         :columns="columns"

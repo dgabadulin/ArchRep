@@ -3,7 +3,7 @@
     <div class="page-head">
       <h1>Реестр веб-ресурсов</h1>
       <RegistryPageActions
-        primary-label="Добавить запись"
+        primary-label="Добавить"
         :primary-to="linkTo('/web-resources/new')"
         :show-primary="canWrite"
         :show-export="canExport"

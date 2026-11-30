@@ -3,7 +3,7 @@
     <div class="page-head">
       <h1>Каталог технологий</h1>
       <RegistryPageActions
-        primary-label="Добавить технологию"
+        primary-label="Добавить"
         :primary-to="linkTo('/technologies/new')"
         :show-primary="canWrite"
         :show-export="canExport"

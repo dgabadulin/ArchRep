@@ -3,7 +3,7 @@
     <div class="page-head">
       <h1>Архитектурные принципы</h1>
       <RegistryPageActions
-        primary-label="Добавить принцип"
+        primary-label="Добавить"
         :show-primary="canWrite"
         :show-export="canExport"
         :export-disabled="displayRows.length === 0"

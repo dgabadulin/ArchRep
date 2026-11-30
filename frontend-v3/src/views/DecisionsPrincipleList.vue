@@ -3,7 +3,7 @@
     <div class="page-head">
       <h1>Архитектурные решения (ADR)</h1>
       <RegistryPageActions
-        primary-label="Добавить решение"
+        primary-label="Добавить"
         :primary-to="linkTo('/decisions/principle/new')"
         :show-primary="canWrite"
         :show-export="canExport"

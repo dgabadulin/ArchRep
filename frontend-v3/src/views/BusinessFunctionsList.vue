@@ -3,7 +3,7 @@
     <div class="page-head">
       <h1>Бизнес-способности</h1>
       <RegistryPageActions
-        primary-label="Добавить бизнес-способность"
+        primary-label="Добавить"
         :primary-to="linkTo('/business-functions/new')"
         :show-primary="canWrite"
         :show-export="canExport"

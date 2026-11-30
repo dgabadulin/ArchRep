@@ -3,7 +3,7 @@
     <div class="page-head">
       <h1>Каталог ИС</h1>
       <RegistryPageActions
-        primary-label="Добавить систему"
+        primary-label="Добавить"
         :primary-to="linkTo('/systems/new')"
         :show-primary="canWrite"
         :show-bulk="canWrite && canBulkWrite"

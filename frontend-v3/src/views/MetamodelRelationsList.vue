@@ -3,7 +3,7 @@
     <div class="page-head">
       <h1>Связи объектов управления</h1>
       <RegistryPageActions
-        primary-label="Добавить связь"
+        primary-label="Добавить"
         :primary-to="linkTo('/metamodel-relations/new')"
         :show-primary="canWrite"
         :columns="columns"
