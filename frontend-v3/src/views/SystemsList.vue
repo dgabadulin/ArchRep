@@ -2,43 +2,25 @@
   <div class="page" v-click-outside="onFilterClickOutside">
     <div class="page-head">
       <h1>Каталог ИС</h1>
-      <div class="head-actions">
-        <router-link
-          v-if="canWrite"
-          :to="linkTo('/systems/new')"
-          class="btn btn-primary"
-        >
-          Добавить систему
-        </router-link>
-        <button
-          v-if="canWrite && canBulkWrite && !bulk.editing.value"
-          type="button"
-          class="btn btn-secondary"
-          @click="startBulk"
-        >
-          Массовые изменения
-        </button>
-        <div class="head-buttons-row">
-          <button
-            v-if="canExport"
-            type="button"
-            class="btn btn-excel btn-same"
-            :disabled="excelLoading || displayRows.length === 0"
-            :title="displayRows.length === 0 ? 'Нет данных для выгрузки' : ''"
-            @click="exportExcel"
-          >
-            {{ excelLoading ? 'Выгрузка...' : 'Экспорт в Excel' }}
-          </button>
-          <RegistryColumnPicker
-            :columns="columns"
-            :visible-cols="visibleCols"
-            :open="colPickerOpen"
-            @toggle="colPickerOpen = !colPickerOpen"
-            @close="colPickerOpen = false"
-            @toggle-col="toggleCol"
-          />
-        </div>
-      </div>
+      <RegistryPageActions
+        primary-label="Добавить систему"
+        :primary-to="linkTo('/systems/new')"
+        :show-primary="canWrite"
+        :show-bulk="canWrite && canBulkWrite"
+        :bulk-active="bulk.editing.value"
+        :show-export="canExport"
+        :export-disabled="displayRows.length === 0"
+        :export-title="displayRows.length === 0 ? 'Нет данных для выгрузки' : ''"
+        :export-loading="excelLoading"
+        :columns="columns"
+        :visible-cols="visibleCols"
+        :col-picker-open="colPickerOpen"
+        @bulk="toggleBulk"
+        @export="exportExcel"
+        @toggle-cols="colPickerOpen = !colPickerOpen"
+        @close-cols="colPickerOpen = false"
+        @toggle-col="toggleCol"
+      />
     </div>
 
     <TableToolbar
@@ -119,7 +101,7 @@ import { ref, computed, watch, onMounted } from 'vue'
 import { api } from '../api/client'
 import TableToolbar from '../components/TableToolbar.vue'
 import RegistryDataTable from '../components/RegistryDataTable.vue'
-import RegistryColumnPicker from '../components/RegistryColumnPicker.vue'
+import RegistryPageActions from '../components/RegistryPageActions.vue'
 import RegistryBulkBar from '../components/RegistryBulkBar.vue'
 import { useListSearch } from '../composables/useListSearch'
 import { useRegistryTable } from '../composables/useRegistryTable'
@@ -218,6 +200,15 @@ async function startBulk() {
   bulk.setEditFields(visibleBulkFields.value.map((field) => field.key))
 }
 
+/** Иконка «Массовые изменения» в шапке: вход в режим или выход из него. */
+async function toggleBulk() {
+  if (bulk.editing.value) {
+    exitBulk()
+    return
+  }
+  await startBulk()
+}
+
 async function saveBulk() {
   await bulk.save()
 }
@@ -280,21 +271,3 @@ async function exportExcel() {
 }
 </script>
 
-<style scoped>
-.head-actions {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 0.5rem;
-}
-.head-buttons-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-.btn-same {
-  min-width: 140px;
-}
-</style>

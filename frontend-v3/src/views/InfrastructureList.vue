@@ -2,16 +2,15 @@
   <div class="page" v-click-outside="onFilterClickOutside">
     <div class="page-head">
       <h1>Каталог инфраструктуры</h1>
-      <div class="head-actions">
-        <RegistryColumnPicker
-          :columns="columns"
-          :visible-cols="visibleCols"
-          :open="colPickerOpen"
-          @toggle="colPickerOpen = !colPickerOpen"
-          @close="colPickerOpen = false"
-          @toggle-col="toggleCol"
-        />
-      </div>
+      <RegistryPageActions
+        :show-primary="false"
+        :columns="columns"
+        :visible-cols="visibleCols"
+        :col-picker-open="colPickerOpen"
+        @toggle-cols="colPickerOpen = !colPickerOpen"
+        @close-cols="colPickerOpen = false"
+        @toggle-col="toggleCol"
+      />
     </div>
 
     <p class="lead">
@@ -69,7 +68,7 @@ import { ref, watch, onMounted } from 'vue'
 import { api } from '../api/client'
 import TableToolbar from '../components/TableToolbar.vue'
 import RegistryDataTable from '../components/RegistryDataTable.vue'
-import RegistryColumnPicker from '../components/RegistryColumnPicker.vue'
+import RegistryPageActions from '../components/RegistryPageActions.vue'
 import { useListSearch } from '../composables/useListSearch'
 import { useRegistryTable } from '../composables/useRegistryTable'
 import { applyRegistryFilters } from '../utils/registryColumnFilters'
@@ -192,11 +191,6 @@ onMounted(load)
   background: var(--ar-table-head-bg);
   padding: 0.1em 0.35em;
   border-radius: 4px;
-}
-.head-actions {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
 }
 .link {
   color: var(--ar-accent, #1565c0);

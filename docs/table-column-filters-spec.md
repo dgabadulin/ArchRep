@@ -12,7 +12,7 @@ GitHub: https://github.com/dgabadulin/ArchRep/issues/72
 
 - глобальный поиск — `TableToolbar` + `useListSearch` (`?search=` в URL), запрос на backend;
 - сортировка по клику на заголовок — на клиенте (`sortedList` / `sortedSystems`);
-- выбор видимых колонок — «Вид», cookie `ar_cols_<tableId>` (`tableColumns.js`);
+- выбор видимых колонок — иконка «Видимые колонки» (ранее текстовая «Вид»), cookie `ar_cols_<tableId>` (`tableColumns.js`);
 - предпочтения сортировки — cookie `ar_sort_<tableId>`.
 
 **Нет** фильтрации по отдельным колонкам (автофильтр Excel: выпадающее меню на заголовке, несколько условий одновременно).

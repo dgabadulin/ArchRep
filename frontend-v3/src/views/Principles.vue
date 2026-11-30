@@ -2,36 +2,22 @@
   <div class="page" v-click-outside="onFilterClickOutside">
     <div class="page-head">
       <h1>Архитектурные принципы</h1>
-      <div class="head-actions">
-        <button
-          v-if="canWrite"
-          type="button"
-          class="btn btn-primary"
-          @click="openForm()"
-        >
-          Добавить принцип
-        </button>
-        <div class="head-buttons-row">
-          <button
-            v-if="canExport"
-            type="button"
-            class="btn btn-excel btn-same"
-            :disabled="excelLoading || displayRows.length === 0"
-            :title="displayRows.length === 0 ? 'Нет данных для выгрузки' : ''"
-            @click="exportExcel"
-          >
-            {{ excelLoading ? 'Выгрузка...' : 'Экспорт в Excel' }}
-          </button>
-          <RegistryColumnPicker
-            :columns="columns"
-            :visible-cols="visibleCols"
-            :open="colPickerOpen"
-            @toggle="colPickerOpen = !colPickerOpen"
-            @close="colPickerOpen = false"
-            @toggle-col="toggleCol"
-          />
-        </div>
-      </div>
+      <RegistryPageActions
+        primary-label="Добавить принцип"
+        :show-primary="canWrite"
+        :show-export="canExport"
+        :export-disabled="displayRows.length === 0"
+        :export-title="displayRows.length === 0 ? 'Нет данных для выгрузки' : ''"
+        :export-loading="excelLoading"
+        :columns="columns"
+        :visible-cols="visibleCols"
+        :col-picker-open="colPickerOpen"
+        @primary="openForm()"
+        @export="exportExcel"
+        @toggle-cols="colPickerOpen = !colPickerOpen"
+        @close-cols="colPickerOpen = false"
+        @toggle-col="toggleCol"
+      />
     </div>
 
     <TableToolbar
@@ -109,7 +95,7 @@ import { ref, computed, watch, onMounted } from 'vue'
 import { api } from '../api/client'
 import TableToolbar from '../components/TableToolbar.vue'
 import RegistryDataTable from '../components/RegistryDataTable.vue'
-import RegistryColumnPicker from '../components/RegistryColumnPicker.vue'
+import RegistryPageActions from '../components/RegistryPageActions.vue'
 import { useRegistryTable } from '../composables/useRegistryTable'
 import { usePermissions } from '../composables/usePermissions'
 import { applyRegistryFilters } from '../utils/registryColumnFilters'
@@ -241,20 +227,6 @@ async function remove(id) {
 </script>
 
 <style scoped>
-.head-actions {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 0.5rem;
-}
-.head-buttons-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-.btn-same {
-  min-width: 140px;
-}
 .btn-link:not(.danger) {
   color: var(--ar-link);
   margin-right: 0.5rem;

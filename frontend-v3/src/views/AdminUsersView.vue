@@ -2,36 +2,20 @@
   <div class="page">
     <div class="page-head">
       <h1>Пользователи</h1>
-      <div class="head-actions">
-        <button
-          v-if="canWrite"
-          type="button"
-          class="btn btn-primary"
-          @click="openForm()"
-        >
-          Добавить пользователя
-        </button>
-        <div class="head-buttons-row">
-          <button
-            v-if="canExport"
-            type="button"
-            class="btn btn-excel btn-same"
-            :disabled="excelLoading"
-            @click="exportExcel"
-          >
-            {{ excelLoading ? 'Выгрузка...' : 'Экспорт в Excel' }}
-          </button>
-          <div class="col-picker-wrap" v-click-outside="() => (colPickerOpen = false)">
-            <button type="button" class="btn btn-secondary btn-same" @click.stop="colPickerOpen = !colPickerOpen">Вид</button>
-            <div v-if="colPickerOpen" class="col-picker-dropdown">
-              <label v-for="col in userColumns" :key="col.key" class="col-picker-item">
-                <input type="checkbox" :checked="visibleCols.includes(col.key)" @change="toggleCol(col.key)" />
-                {{ col.label || col.key }}
-              </label>
-            </div>
-          </div>
-        </div>
-      </div>
+      <RegistryPageActions
+        primary-label="Добавить пользователя"
+        :show-primary="canWrite"
+        :show-export="canExport"
+        :export-loading="excelLoading"
+        :columns="userColumns"
+        :visible-cols="visibleCols"
+        :col-picker-open="colPickerOpen"
+        @primary="openForm()"
+        @export="exportExcel"
+        @toggle-cols="colPickerOpen = !colPickerOpen"
+        @close-cols="colPickerOpen = false"
+        @toggle-col="toggleCol"
+      />
     </div>
     <p class="lead">Учётные записи приложения. Меню → Администрирование → Пользователи.</p>
 
@@ -128,6 +112,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { api } from '../api/client'
 import TableToolbar from '../components/TableToolbar.vue'
+import RegistryPageActions from '../components/RegistryPageActions.vue'
 import { authStore } from '../auth/authStore'
 import { usePermissions } from '../composables/usePermissions'
 import { downloadBlob } from '../utils/downloadBlob'
@@ -242,18 +227,6 @@ function toggleCol(key) {
   setVisibleColumns('admin_users', next)
 }
 
-const vClickOutside = {
-  mounted(el, binding) {
-    el._clickOutside = (e) => {
-      if (!el.contains(e.target)) binding.value()
-    }
-    document.addEventListener('click', el._clickOutside)
-  },
-  unmounted(el) {
-    document.removeEventListener('click', el._clickOutside)
-  },
-}
-
 async function load() {
   loading.value = true
   error.value = ''
@@ -362,44 +335,6 @@ onMounted(load)
   color: var(--ar-muted);
   margin: 0 0 1rem;
   font-size: 0.95rem;
-}
-.head-actions {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 0.5rem;
-}
-.head-buttons-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-.btn-same {
-  min-width: 140px;
-}
-.col-picker-wrap {
-  position: relative;
-}
-.col-picker-dropdown {
-  position: absolute;
-  top: 100%;
-  right: 0;
-  margin-top: 2px;
-  background: var(--ar-surface);
-  border: 1px solid var(--ar-border);
-  border-radius: var(--ar-radius-sm);
-  box-shadow: var(--ar-shadow-card);
-  padding: 0.5rem;
-  min-width: 160px;
-  z-index: 50;
-}
-.col-picker-item {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.35rem 0;
-  cursor: pointer;
-  font-size: 0.9rem;
 }
 .sort-indicator {
   margin-left: 0.25rem;

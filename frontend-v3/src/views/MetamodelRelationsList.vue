@@ -2,34 +2,17 @@
   <div class="page" v-click-outside="onFilterClickOutside">
     <div class="page-head">
       <h1>Связи объектов управления</h1>
-      <div class="head-actions">
-        <router-link
-          v-if="canWrite"
-          :to="linkTo('/metamodel-relations/new')"
-          class="btn btn-primary"
-        >
-          Добавить связь
-        </router-link>
-        <div class="head-buttons-row">
-          <button
-            v-if="canExport"
-            type="button"
-            class="btn btn-excel btn-same"
-            disabled
-            title="Экспорт в Excel для раздела пока не реализован"
-          >
-            Экспорт в Excel
-          </button>
-          <RegistryColumnPicker
-            :columns="columns"
-            :visible-cols="visibleCols"
-            :open="colPickerOpen"
-            @toggle="colPickerOpen = !colPickerOpen"
-            @close="colPickerOpen = false"
-            @toggle-col="toggleCol"
-          />
-        </div>
-      </div>
+      <RegistryPageActions
+        primary-label="Добавить связь"
+        :primary-to="linkTo('/metamodel-relations/new')"
+        :show-primary="canWrite"
+        :columns="columns"
+        :visible-cols="visibleCols"
+        :col-picker-open="colPickerOpen"
+        @toggle-cols="colPickerOpen = !colPickerOpen"
+        @close-cols="colPickerOpen = false"
+        @toggle-col="toggleCol"
+      />
     </div>
 
     <TableToolbar
@@ -79,7 +62,7 @@ import { togafApi } from '../api'
 import { relationDisplayName } from '../api/graphApi'
 import TableToolbar from '../components/TableToolbar.vue'
 import RegistryDataTable from '../components/RegistryDataTable.vue'
-import RegistryColumnPicker from '../components/RegistryColumnPicker.vue'
+import RegistryPageActions from '../components/RegistryPageActions.vue'
 import { useListSearch } from '../composables/useListSearch'
 import { useRegistryTable } from '../composables/useRegistryTable'
 import { usePermissions } from '../composables/usePermissions'
@@ -188,19 +171,3 @@ watch(search, (newVal, oldVal) => {
 onMounted(load)
 </script>
 
-<style scoped>
-.head-actions {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 0.5rem;
-}
-.head-buttons-row {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-.btn-same {
-  min-width: 140px;
-}
-</style>
