@@ -238,7 +238,7 @@ Effective permissions = объединение permissions всех назнач
 | Permission | Ресурс |
 |------------|--------|
 | `system:read` / `write` / `delete` / `export` | Каталог ИС и модулей |
-| `system:bulkwrite` | Массовая правка Каталога ИС (инлайн-режим в реестре; вместе с `system:write`) |
+| `system:bulkwrite` | Массовая правка Каталога ИС (инлайн-режим в реестре; вместе с `system:write`); роли выдаётся администратором через UI (`roles:write`) |
 | `system_function:read` / `write` / `delete` / `export` | Функции ИС (реестр #76) |
 | `integration_flow:read` / `write` / `delete` / `export` | Реестр интеграций |
 | `web_resource:read` / `write` / `delete` / `export` | Реестр веб-ресурсов |
@@ -317,7 +317,7 @@ Effective permissions = объединение permissions всех назнач
 | `goals:read` | R | R | R | R |
 | **Application** |
 | `system:*` | R,E | R,W,D,E | R,W,D,E | R,W,D,E |
-| `system:bulkwrite` | — | — | X | X |
+| `system:bulkwrite` | — | — | — | X |
 | `system_function:*` | R,E | R,W,D,E | R,W,D,E | R,W,D,E |
 | `integration_flow:*` | R,E | R,W,D,E | R,W,D,E | R,W,D,E |
 | `web_resource:*` | R,E | R,W,D,E | R,W,D,E | R,W,D,E |
@@ -349,6 +349,12 @@ Effective permissions = объединение permissions всех назнач
 | `roles:assign` | — | — | A | A |
 | `roles:write` | — | — | W | W |
 | `system_admin:restart` | — | — | — | X |
+
+`ROLE_PERMISSIONS` в `permissionsCatalog.js` — **минимальный набор**, который bootstrap доводит при старте:
+недостающие связи добавляются (`ON CONFLICT DO NOTHING`), лишние не удаляются; `SYSTEM_ADMIN` всегда
+пересобирается из `ALL_PERMISSIONS`. `system:bulkwrite` в матрицу не входит: код права создаётся из
+`ALL_PERMISSIONS`, а роли выдаются администратором в UI (`roles:write`) — снятие права в UI сохраняется
+после перезапуска API.
 
 ---
 

@@ -21,6 +21,8 @@ const ALL_PERMISSIONS = [
   'business_service:read', 'business_service:write', 'business_service:delete', 'business_service:export',
   'business_function:read', 'business_function:write', 'business_function:delete', 'business_function:export',
   'goals:read',
+  // Массовая правка ИС (docs/registry-bulk-edit.md): код права есть всегда, но роли выдаются
+  // администратором через UI (`roles:write`), поэтому в ROLE_PERMISSIONS его нет намеренно.
   'system:read', 'system:write', 'system:delete', 'system:export', 'system:bulkwrite',
   'system_function:read', 'system_function:write', 'system_function:delete', 'system_function:export',
   'integration_flow:read', 'integration_flow:write', 'integration_flow:delete', 'integration_flow:export',
@@ -112,9 +114,6 @@ const ARCHITECT = [
 
 const REPOSITORY_ADMIN = [
   ...ARCHITECT,
-  // Массовая правка реестров (docs/registry-bulk-edit.md): отдельное право на массовую операцию,
-  // архитектору по умолчанию не выдаётся. Расширение до ARCHITECT — одна строка здесь.
-  'system:bulkwrite',
   'references:write',
   'metamodel_catalog:write',
   'settings_parameters:read', 'settings_parameters:write',
