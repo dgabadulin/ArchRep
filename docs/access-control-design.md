@@ -238,6 +238,7 @@ Effective permissions = объединение permissions всех назнач
 | Permission | Ресурс |
 |------------|--------|
 | `system:read` / `write` / `delete` / `export` | Каталог ИС и модулей |
+| `system:bulkwrite` | Массовая правка Каталога ИС (инлайн-режим в реестре; вместе с `system:write`) |
 | `system_function:read` / `write` / `delete` / `export` | Функции ИС (реестр #76) |
 | `integration_flow:read` / `write` / `delete` / `export` | Реестр интеграций |
 | `web_resource:read` / `write` / `delete` / `export` | Реестр веб-ресурсов |
@@ -316,6 +317,7 @@ Effective permissions = объединение permissions всех назнач
 | `goals:read` | R | R | R | R |
 | **Application** |
 | `system:*` | R,E | R,W,D,E | R,W,D,E | R,W,D,E |
+| `system:bulkwrite` | — | — | X | X |
 | `system_function:*` | R,E | R,W,D,E | R,W,D,E | R,W,D,E |
 | `integration_flow:*` | R,E | R,W,D,E | R,W,D,E | R,W,D,E |
 | `web_resource:*` | R,E | R,W,D,E | R,W,D,E | R,W,D,E |
@@ -369,6 +371,7 @@ Effective permissions = объединение permissions всех назнач
 | 14 | Цели и задачи | `/goals` | `goals:read` | — | — | placeholder |
 | | **Информационные системы** |
 | 15 | Каталог ИС | `/systems` | `system:read` | `system:write` | `system:delete` | |
+| 15a | Массовая правка Каталога ИС (режим в реестре) | `/systems` | `system:read` | `system:write` + `system:bulkwrite` | — | инлайн-режим, [registry-bulk-edit.md](./registry-bulk-edit.md) |
 | 16 | Реестр интеграций | `/integrations` | `integration_flow:read` | `integration_flow:write` | `integration_flow:delete` | |
 | 17 | Реестр веб-ресурсов | `/web-resources` (+ new/edit) | `web_resource:read` | `web_resource:write` | `web_resource:delete` | export → `web_resource:export` |
 | 17a | Реестр доменов | `/domains` (+ new/edit) | `domain:read` | `domain:write` | `domain:delete` | export → `domain:export`; [#67](https://github.com/dgabadulin/ArchRep/issues/67) |
@@ -439,6 +442,8 @@ Effective permissions = объединение permissions всех назнач
 | `GET /api/technologies` (список) | **anyOf** `technology:read` \| `system:read` |
 | `GET/POST/DELETE /api/systems-technologies` | `system:read` / `system:write` (связь на карточке ИС) |
 | `GET /api/systems-infrastructure?system_id=` | `system:read` (срез карточки ИС: серверы системы, #125) |
+| `GET /api/registries/system/fields` | `system:read` (метаданные полей массовой правки) |
+| `PATCH /api/ar-systems/bulk` | `system:write` + `system:bulkwrite` (массовая правка, [registry-bulk-edit.md](./registry-bulk-edit.md)) |
 
 См. §10.6 (реестр ≠ lookup, вкладки-срезы карточки).
 
@@ -491,6 +496,7 @@ Effective permissions = объединение permissions всех назнач
 | Редактор схемы / инкременты ADRA | `adr_applied:write` |
 | Пересобрать проекции интеграций | `metamodel:rebuild` |
 | Импорт данных (проверить/загрузить) | `import:execute` + на apply ещё `<resource>:write` |
+| Массовая правка реестра (инлайн-режим) | `<resource>:write` + `<resource>:bulkwrite` |
 | Перезапустить API | `system_admin:restart` |
 | Создать / изменить пользователя, сбросить пароль | `users:write` |
 | Удалить пользователя | `users:delete` |
@@ -730,6 +736,7 @@ Content-Type: application/json
 | Справочники `GET /api/…` (типы/статусы) | `references:read` **или** read хост-формы |
 | `DELETE /api/systems-technologies`, `DELETE` инкрементов ADRA | write хоста (`system:write` / `adr_applied:write`) |
 | `DELETE /api/togaf/relations` с карточки gap | `gap:write` **или** `metamodel_relation:delete` |
+| `PATCH /api/ar-systems/bulk` с реестра ИС | `system:write` + `system:bulkwrite`; метаданные полей — `system:read` ([registry-bulk-edit.md](./registry-bulk-edit.md)) |
 
 ---
 
@@ -863,3 +870,4 @@ Content-Type: application/json
 | 0.3.14 | 2026-08-11 | §3.1 фаза B Keycloak: `SEC_KEYCLOAK_*` (КАПС), BFF OIDC, JIT VIEWER, login_mode; таблица «где константы»; этап 2 — роли из групп KC (не реализовано) |
 | 0.3.15 | 2026-08-11 | Реализация фазы B этап 1: OIDC BFF (`/api/auth/oidc/*`), JIT VIEWER, сиды `SEC_KEYCLOAK_*`, UI button/auto/silent + `/login?local=1` |
 | 0.3.16 | 2026-08-13 | #67 реестр доменов: `domain:*` в каталоге/матрицах/меню/API; anyOf lookup; ссылка на `domain-registry-schema.md` |
+| 0.3.17 | 2026-11-30 | Массовая правка реестров (пилот Каталог ИС): `<entity>:bulkwrite`, `PATCH /api/ar-systems/bulk`, `GET /api/registries/system/fields`; см. [registry-bulk-edit.md](./registry-bulk-edit.md) |

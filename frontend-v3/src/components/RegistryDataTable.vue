@@ -3,6 +3,15 @@
     <table class="table">
       <thead>
         <tr>
+          <th v-if="editing" class="col-check">
+            <input
+              type="checkbox"
+              :checked="pageAllSelected"
+              :indeterminate.prop="pageSomeSelected"
+              title="Выбрать всё на странице"
+              @change="togglePage($event.target.checked)"
+            />
+          </th>
           <th
             v-for="key in visibleCols"
             :key="key"
@@ -23,18 +32,45 @@
         </tr>
       </thead>
       <tbody>
-        <tr
-          v-for="row in pagedRows"
-          :key="row[rowKey] ?? row.id"
-          :data-row-id="row[rowKey] ?? row.id"
-          :class="{ 'row-focus': String(row[rowKey] ?? row.id) === focusedRowId }"
-        >
-          <td v-for="key in visibleCols" :key="key" :class="{ 'col-actions': key === 'actions' }">
-            <slot name="cell" :row="row" :column-key="key">
-              {{ cellValue(row, key) }}
-            </slot>
-          </td>
-        </tr>
+        <template v-for="row in pagedRows" :key="row[rowKey] ?? row.id">
+          <tr
+            :data-row-id="row[rowKey] ?? row.id"
+            :class="{
+              'row-focus': String(row[rowKey] ?? row.id) === focusedRowId,
+              'row-changed': !!draft[rowIdOf(row)],
+              'row-invalid': !!rowErrors[rowIdOf(row)],
+            }"
+          >
+            <td v-if="editing" class="col-check">
+              <input
+                type="checkbox"
+                :checked="selectedIds.includes(Number(rowIdOf(row)))"
+                @change="emit('toggle-row', rowIdOf(row), $event.target.checked)"
+              />
+            </td>
+            <td
+              v-for="key in visibleCols"
+              :key="key"
+              :class="{ 'col-actions': key === 'actions', 'cell-editable': isEditable(key) }"
+            >
+              <EditableCell
+                v-if="isEditable(key)"
+                :field="fieldMeta[key]"
+                :model-value="editValue(row, key)"
+                :options="optionsFor ? optionsFor(fieldMeta[key]) : []"
+                :current-label="String(cellLabel(row, key) ?? '')"
+                :invalid="!!rowErrors[rowIdOf(row)]"
+                @update:model-value="(value) => emit('cell-change', row, key, value)"
+              />
+              <slot v-else name="cell" :row="row" :column-key="key">
+                {{ displayText(row, key) }}
+              </slot>
+            </td>
+          </tr>
+          <tr v-if="editing && rowErrors[rowIdOf(row)]" class="row-error">
+            <td :colspan="colspan">{{ rowErrors[rowIdOf(row)] }}</td>
+          </tr>
+        </template>
       </tbody>
     </table>
     <p v-if="rows.length === 0" class="empty">{{ emptyText }}</p>
@@ -76,6 +112,7 @@ import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import TableHeaderCell from './TableHeaderCell.vue'
 import ColumnFilterMenu from './ColumnFilterMenu.vue'
+import EditableCell from './EditableCell.vue'
 import { getConfig } from '@/config/params'
 import { pageFromQuery, focusFromQuery, searchFromQuery } from '../utils/listSearchQuery'
 
@@ -116,7 +153,23 @@ const props = defineProps({
   paginate: { type: Boolean, default: true },
   /** 0/пусто — взять ARR_TABLE_PAGE_SIZE из /api/config (issue #114). */
   pageSize: { type: Number, default: 0 },
+  /** Режим массовой правки: редакторы в ячейках + колонка выбора (docs/registry-bulk-edit.md). */
+  editing: { type: Boolean, default: false },
+  /** Описание полей каталога: key → поле (GET /api/registries/<entity>/fields). */
+  fieldMeta: { type: Object, default: () => ({}) },
+  /** Ключи колонок, доступных для правки (видимые × редактируемые). */
+  editFields: { type: Array, default: () => [] },
+  /** Черновик: id строки → { колонка: новое значение }. */
+  draft: { type: Object, default: () => ({}) },
+  /** Ошибки сохранения по строкам: id → сообщение. */
+  rowErrors: { type: Object, default: () => ({}) },
+  /** Выбранные строки (для «применить к выбранным»). */
+  selectedIds: { type: Array, default: () => [] },
+  /** Справочники для списочных полей: (field) => [{ id, label }]. */
+  optionsFor: { type: Function, default: null },
 })
+
+const emit = defineEmits(['cell-change', 'toggle-row', 'toggle-page'])
 
 /**
  * Клиентская пагинация табличных реестров (issue #114).
@@ -181,6 +234,64 @@ const rangeStart = computed(() =>
   props.rows.length === 0 ? 0 : (currentPage.value - 1) * effectivePageSize.value + 1,
 )
 const rangeEnd = computed(() => Math.min(props.rows.length, currentPage.value * effectivePageSize.value))
+
+/**
+ * Массовая правка (docs/registry-bulk-edit.md): колонка выбора и редакторы в ячейках.
+ * `fieldMeta`/`editFields` приходят из вьюхи, черновик и ошибки — из `useRegistryBulkEdit`.
+ */
+const colspan = computed(() => props.visibleCols.length + (props.editing ? 1 : 0))
+const pageAllSelected = computed(() => {
+  const rows = pagedRows.value
+  return rows.length > 0 && rows.every((row) => props.selectedIds.includes(Number(rowIdOf(row))))
+})
+const pageSomeSelected = computed(() => {
+  const rows = pagedRows.value
+  const selected = rows.filter((row) => props.selectedIds.includes(Number(rowIdOf(row)))).length
+  return selected > 0 && selected < rows.length
+})
+
+function isEditable(key) {
+  const field = props.fieldMeta[key]
+  return props.editing && props.editFields.includes(key) && !!field && !!field.column
+}
+
+/** Значение для редактора: черновик → исходное значение строки (для ref — id колонки БД). */
+function editValue(row, key) {
+  const field = props.fieldMeta[key]
+  if (!field) return null
+  const patch = props.draft[rowIdOf(row)] || {}
+  if (field.column in patch) return patch[field.column]
+  if (field.type === 'bool') return !!row[field.column]
+  return row[field.column] ?? null
+}
+
+/**
+ * Подпись ячейки для отображения. Вьюхи передают `cellValue` не всегда (рисуют слот),
+ * поэтому при отсутствии функции берём поле строки напрямую.
+ */
+function displayText(row, key) {
+  return typeof props.cellValue === 'function' ? props.cellValue(row, key) : row[key]
+}
+
+/**
+ * Подпись для комбобокса: у списочного поля после выбора в черновике лежит id,
+ * поэтому название берём из справочника (а не из исходной строки).
+ */
+function cellLabel(row, key) {
+  const field = props.fieldMeta[key]
+  if (field && field.type === 'ref') {
+    const value = editValue(row, key)
+    const options = props.optionsFor ? props.optionsFor(field) : []
+    const hit = options.find((opt) => String(opt.id) === String(value))
+    if (hit) return hit.label
+    return value == null ? '' : displayText(row, key)
+  }
+  return displayText(row, key)
+}
+
+function togglePage(checked) {
+  emit('toggle-page', pagedRows.value.map((row) => rowIdOf(row)), checked)
+}
 
 function goPage(page) {
   const next = Number(page)
@@ -358,6 +469,30 @@ watch(currentPage, () => {
 .table tbody tr.row-focus td {
   background: var(--ar-row-hover);
   transition: background-color 0.4s ease;
+}
+/* Массовая правка (docs/registry-bulk-edit.md): черновик, ошибки строки, колонка выбора. */
+.table tbody tr.row-changed td {
+  background: #f2fffc;
+}
+.table tbody tr.row-invalid td {
+  background: #fef2f2;
+}
+.table tbody tr.row-error td {
+  padding: 0 0.7rem 0.5rem;
+  background: #fef2f2;
+  color: var(--ar-danger);
+  font-size: 0.78rem;
+}
+.table th.col-check,
+.table td.col-check {
+  width: 36px;
+  text-align: center;
+}
+.table td.col-check input {
+  cursor: pointer;
+}
+.table td.cell-editable {
+  padding: 0.3rem 0.45rem;
 }
 /* Якорь возврата (issue #135): строка-якорь встаёт первой с небольшим отступом. */
 .table tbody tr {

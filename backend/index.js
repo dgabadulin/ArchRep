@@ -30,6 +30,7 @@ const { buildTargetArchitectureMatrix } = require('./targetArchitectureMatrix');
 const { buildMxfile, mergeMxfileWithData } = require('./incrementDiagram');
 const { formatSysFuncComment } = require('./sysFuncMarkers');
 const { HttpError, withTransaction, sendTransactionError } = require('./dbTx');
+const { getRegistryFields, applyBulkUpdates } = require('./registryBulk');
 const {
   normalizeInterfaceTypeIds,
   syncSystemInterfaceTypes,
@@ -581,6 +582,31 @@ app.put('/api/update-ar-systems/:id', async (req, res) => {
     res.json(applyDisplayName(row, row.parent_ar_systems_id != null ? 'subsystem' : 'system'));
   } catch (err) {
     sendTransactionError(res, err, 'Failed to update system');
+  }
+});
+
+/**
+ * Массовая правка Каталога ИС (docs/registry-bulk-edit.md): каталог полей для редакторов.
+ * Метаданные не содержат данных — справочники фронт берёт из существующих lookup-эндпоинтов.
+ */
+app.get('/api/registries/system/fields', (req, res) => {
+  try {
+    res.json(getRegistryFields('system'));
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ error: err.message });
+  }
+});
+
+/**
+ * Массовая правка: частичное обновление только присланных колонок (whitelist — в registryBulk.js).
+ * RBAC: system:write + system:bulkwrite (routePermissions.js; правило стоит выше `crud`).
+ */
+app.patch('/api/ar-systems/bulk', async (req, res) => {
+  try {
+    const result = await applyBulkUpdates(pool, 'system', (req.body || {}).updates);
+    res.json(result);
+  } catch (err) {
+    sendTransactionError(res, err, 'Не удалось сохранить изменения');
   }
 });
 

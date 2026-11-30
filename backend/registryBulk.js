@@ -1,0 +1,389 @@
+'use strict';
+
+/**
+ * Массовая правка реестров (вариант A, инлайн-правка в гриде).
+ *
+ * Каталог полей — единственное место, где описано соответствие «ключ колонки грида →
+ * колонка БД + тип + справочник + правила». Из него собираются:
+ *   • GET /api/registries/<entity>/fields — метаданные для редакторов на фронте;
+ *   • белый список колонок и валидация PATCH /api/ar-systems/bulk.
+ *
+ * Неизвестная колонка или M:N-связь в patch → 400 (нарушение контракта), ошибка значения
+ * (пустое обязательное поле, длина, ссылка) → ошибка строки: остальные строки сохраняются.
+ *
+ * RBAC: PATCH требует <entity>:write и <entity>:bulkwrite (routePermissions.js).
+ * Подробности и макет — docs/registry-bulk-edit.md.
+ */
+
+const { HttpError, withTransaction } = require('./dbTx');
+const { getParam } = require('./settingsParams');
+
+/** За один запрос: строк и полей в строке. Больше — фронт дробит на части. */
+const MAX_ROWS = 500;
+const MAX_FIELDS = 20;
+
+/**
+ * Поля Каталога ИС для массовой правки.
+ * `key` совпадает с ключом колонки в SystemsList.vue, `column` — куда писать в ar_systems.
+ * `refTable` нужен для проверки существования FK, `optionsPath` — для выпадающего списка.
+ * M:N (тип интерфейса) и связи «технологии» в плоскую правку не входят — этап 2.
+ */
+const SYSTEM_FIELDS = [
+  { key: 'code', label: 'Код', column: 'code', type: 'text', required: true, maxLengthParam: 'SYS_CODE_MAXLEN' },
+  { key: 'name', label: 'Наименование', column: 'name', type: 'text', required: true },
+  { key: 'fullname', label: 'Полное наименование', column: 'fullname', type: 'text' },
+  {
+    key: 'parent_name', label: 'Родитель', column: 'parent_ar_systems_id', type: 'ref',
+    refTable: 'archrep.ar_systems', optionsPath: '/api/parent-systems', optionLabel: 'name', search: true,
+  },
+  { key: 'external_system', label: 'Внешняя система', column: 'external_system', type: 'bool' },
+  {
+    key: 'status', label: 'Статус', column: 'ar_system_statuses_id', type: 'ref',
+    refTable: 'archrep.ar_system_statuses', optionsPath: '/api/system-statuses', optionLabel: 'name',
+  },
+  {
+    key: 'vendor', label: 'Вендор', column: 'vendor_ar_partners_id', type: 'ref',
+    refTable: 'archrep.ar_partners', optionsPath: '/api/partners', optionLabel: 'name', search: true,
+  },
+  {
+    key: 'supplier', label: 'Поставщик', column: 'supplier_ar_partners_id', type: 'ref',
+    refTable: 'archrep.ar_partners', optionsPath: '/api/partners', optionLabel: 'name', search: true,
+  },
+  {
+    key: 'supporter', label: 'Партнёр по поддержке', column: 'supporter_ar_partners_id', type: 'ref',
+    refTable: 'archrep.ar_partners', optionsPath: '/api/partners', optionLabel: 'name', search: true,
+  },
+  {
+    key: 'owner', label: 'Функциональная вертикаль', column: 'ar_system_owners_id', type: 'ref',
+    refTable: 'archrep.ar_system_owners', optionsPath: '/api/owners', optionLabel: 'name',
+  },
+  {
+    key: 'owner_organization_name', label: 'Организация-владелец', column: 'owner_ar_organization_units_id',
+    type: 'ref', refTable: 'archrep.ar_organization_units', optionsPath: '/api/togaf/organization-units',
+    optionLabel: 'name', search: true, optionFilter: 'organization',
+  },
+  {
+    key: 'hosting', label: 'Тип хостинга', column: 'ar_system_hosting_types_id', type: 'ref',
+    refTable: 'archrep.ar_system_hosting_types', optionsPath: '/api/hosting-types', optionLabel: 'name',
+  },
+  {
+    key: 'it_lead_employee_name', label: 'Ответственный от ИТ', column: 'it_lead_employee_id', type: 'ref',
+    refTable: 'archrep.ar_employees', optionsPath: '/api/ar-employees', optionLabel: 'full_name', search: true,
+  },
+  {
+    key: 'business_lead_employee_name', label: 'Владелец системы (бизнес)', column: 'business_lead_employee_id',
+    type: 'ref', refTable: 'archrep.ar_employees', optionsPath: '/api/ar-employees', optionLabel: 'full_name',
+    search: true,
+  },
+  { key: 'description', label: 'Описание', column: 'description', type: 'textarea' },
+  { key: 'comment', label: 'Примечание', column: 'comment', type: 'textarea' },
+];
+
+/** Реестры, подключённые к массовой правке. Новый реестр = одна запись здесь + правило RBAC. */
+const REGISTRIES = {
+  system: {
+    code: 'system',
+    table: 'archrep.ar_systems',
+    writePermission: 'system:write',
+    bulkPermission: 'system:bulkwrite',
+    fields: SYSTEM_FIELDS,
+  },
+};
+
+function registryOf(entity) {
+  const code = String(entity == null ? '' : entity).trim();
+  const reg = REGISTRIES[code];
+  if (!reg) throw new HttpError(404, `Реестр «${code}» не подключён к массовой правке`);
+  return reg;
+}
+
+/** Публичное описание поля: без таблиц/внутренних деталей, но с maxLength из параметров. */
+function publicField(field) {
+  const out = { key: field.key, label: field.label, column: field.column, type: field.type };
+  if (field.required) out.required = true;
+  if (field.maxLengthParam) out.maxLength = Number(getParam(field.maxLengthParam, 32)) || 32;
+  if (field.optionsPath) out.optionsPath = field.optionsPath;
+  if (field.optionLabel) out.optionLabel = field.optionLabel;
+  if (field.optionFilter) out.optionFilter = field.optionFilter;
+  if (field.search) out.search = true;
+  return out;
+}
+
+/**
+ * Каталог полей реестра для редакторов на фронте.
+ * @param {string} entity
+ */
+function getRegistryFields(entity) {
+  const reg = registryOf(entity);
+  return {
+    entity: reg.code,
+    limits: { maxRows: MAX_ROWS, maxFields: MAX_FIELDS },
+    fields: reg.fields.filter((f) => f.column && !f.disabled).map(publicField),
+  };
+}
+
+function fieldByColumn(reg, column) {
+  return reg.fields.find((f) => f.column === column && !f.disabled) || null;
+}
+
+/**
+ * Приведение значения ячейки к типу колонки.
+ * Возвращает `{ value }` или `{ error }`: ошибка значения — на уровне строки,
+ * а не всего запроса (частичное сохранение остаётся возможным).
+ * @param {object} field — запись каталога
+ * @param {*} raw — значение из patch
+ */
+function normalizeValue(field, raw) {
+  if (field.type === 'bool') {
+    if (raw === true || raw === 'true') return { value: true };
+    if (raw === false || raw === 'false') return { value: false };
+    return { error: `«${field.label}»: ожидается Да/Нет` };
+  }
+  if (field.type === 'ref') {
+    if (raw == null || raw === '') return { value: null };
+    const n = Number(raw);
+    if (!Number.isInteger(n) || n <= 0) return { error: `«${field.label}»: некорректная ссылка` };
+    return { value: n };
+  }
+  // text / textarea
+  if (raw != null && typeof raw !== 'string') return { error: `«${field.label}»: ожидается текст` };
+  const text = String(raw == null ? '' : raw).trim();
+  if (field.required && !text) return { error: `«${field.label}»: обязательное поле` };
+  const max = field.maxLengthParam ? (Number(getParam(field.maxLengthParam, 32)) || 32) : 0;
+  if (max && text.length > max) return { error: `«${field.label}»: не длиннее ${max} символов` };
+  return { value: text };
+}
+
+/**
+ * Проверка контракта payload и нормализация значений.
+ * Нарушение контракта (не массив, неизвестная колонка, дубль id, лимиты) — HttpError 400.
+ * Ошибки значений собираются в `rowErrors` (id → сообщение), такие строки не пишутся.
+ * @param {string} entity
+ * @param {Array<{ id: number, patch: object }>} rawUpdates
+ * @returns {{ updates: Array<{ id: number, patch: object }>, rowErrors: Map<number, string> }}
+ */
+function normalizeUpdates(entity, rawUpdates) {
+  const reg = registryOf(entity);
+  if (!Array.isArray(rawUpdates) || rawUpdates.length === 0) {
+    throw new HttpError(400, 'updates: нужен непустой массив');
+  }
+  if (rawUpdates.length > MAX_ROWS) {
+    throw new HttpError(400, `За один раз можно изменить не более ${MAX_ROWS} записей`);
+  }
+
+  const updates = [];
+  const rowErrors = new Map();
+  const seen = new Set();
+
+  rawUpdates.forEach((item, index) => {
+    const id = Number(item && item.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      throw new HttpError(400, `updates[${index}].id: ожидается положительный id`);
+    }
+    if (seen.has(id)) {
+      throw new HttpError(400, `updates[${index}].id: запись ${id} указана дважды`);
+    }
+    seen.add(id);
+
+    const patch = item && item.patch;
+    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
+      throw new HttpError(400, `updates[${index}].patch: нужен объект`);
+    }
+    const columns = Object.keys(patch);
+    if (!columns.length) throw new HttpError(400, `updates[${index}].patch: нет полей для изменения`);
+    if (columns.length > MAX_FIELDS) {
+      throw new HttpError(400, `updates[${index}].patch: не более ${MAX_FIELDS} полей`);
+    }
+
+    const normalized = {};
+    let rowError = '';
+    columns.forEach((column) => {
+      const field = fieldByColumn(reg, column);
+      if (!field) throw new HttpError(400, `Поле «${column}» не разрешено для массовой правки`);
+      const res = normalizeValue(field, patch[column]);
+      if (res.error) {
+        if (!rowError) rowError = res.error;
+        return;
+      }
+      normalized[column] = res.value;
+    });
+
+    if (rowError) rowErrors.set(id, rowError);
+    else updates.push({ id, patch: normalized });
+  });
+
+  return { updates, rowErrors };
+}
+
+/**
+ * Один UPDATE по уже проверенному набору колонок (имена — только из каталога).
+ * @param {string} table
+ * @param {object} patch — колонка → нормализованное значение
+ * @param {number} id
+ */
+function updateStatement(table, patch, id) {
+  const columns = Object.keys(patch);
+  const sets = columns.map((column, i) => `${column} = $${i + 1}`);
+  const values = columns.map((column) => patch[column]);
+  values.push(id);
+  return {
+    text: `UPDATE ${table} SET ${sets.join(', ')} WHERE id = $${values.length}`,
+    values,
+  };
+}
+
+/** Понятная причина отказа по строке (код SQLSTATE → текст для пользователя). */
+function friendlyError(err) {
+  if (!err) return 'Не удалось сохранить запись';
+  if (err.code === 'NOT_FOUND') return 'Запись не найдена или удалена';
+  if (err.code === '23505') return 'Код уже используется другой записью';
+  if (err.code === '23503') return 'Связанная запись не найдена';
+  if (err.code === '22P02') return 'Некорректное значение поля';
+  return err.message || 'Не удалось сохранить запись';
+}
+
+/**
+ * Проверка, что все ссылки из patch существуют (одним запросом на таблицу).
+ * @returns {Promise<Map<number, string>>} id строки → сообщение об ошибке
+ */
+async function checkRefs(db, reg, updates) {
+  const byTable = new Map();
+  updates.forEach((u) => {
+    Object.keys(u.patch).forEach((column) => {
+      const value = u.patch[column];
+      const field = fieldByColumn(reg, column);
+      if (value == null || !field || field.type !== 'ref') return;
+      if (!byTable.has(field.refTable)) byTable.set(field.refTable, new Set());
+      byTable.get(field.refTable).add(String(value));
+    });
+  });
+
+  const existing = new Map();
+  for (const [table, ids] of byTable.entries()) {
+    const r = await db.query(`SELECT id FROM ${table} WHERE id = ANY($1::bigint[])`, [[...ids]]);
+    existing.set(table, new Set(r.rows.map((row) => String(row.id))));
+  }
+
+  const errors = new Map();
+  updates.forEach((u) => {
+    Object.keys(u.patch).forEach((column) => {
+      const value = u.patch[column];
+      const field = fieldByColumn(reg, column);
+      if (value == null || !field || field.type !== 'ref') return;
+      if (!existing.get(field.refTable).has(String(value))) {
+        errors.set(u.id, `«${field.label}»: связанная запись не найдена`);
+      }
+    });
+  });
+  return errors;
+}
+
+/**
+ * Родитель не может быть сам собой или своим потомком (иначе цикл в иерархии ИС).
+ * Проверка только для реестров с самоссылкой `parent_ar_systems_id`.
+ * @returns {Promise<Map<number, string>>}
+ */
+async function checkParents(client, reg, updates) {
+  const parentField = reg.fields.find((f) => f.column === 'parent_ar_systems_id');
+  if (!parentField) return new Map();
+
+  const errors = new Map();
+  for (const u of updates) {
+    if (!('parent_ar_systems_id' in u.patch)) continue;
+    const newParent = u.patch.parent_ar_systems_id;
+    if (newParent == null) continue;
+    if (newParent === u.id) {
+      errors.set(u.id, '«Родитель»: система не может быть родителем самой себе');
+      continue;
+    }
+    // Поднимаемся от нового родителя вверх: изменяемая запись не должна встретиться среди предков.
+    const r = await client.query(
+      `WITH RECURSIVE up AS (
+         SELECT id, parent_ar_systems_id FROM ${reg.table} WHERE id = $1
+         UNION ALL
+         SELECT s.id, s.parent_ar_systems_id
+           FROM ${reg.table} s
+           JOIN up ON s.id = up.parent_ar_systems_id
+       )
+       SELECT 1 FROM up WHERE id = $2 LIMIT 1`,
+      [newParent, u.id],
+    );
+    if (r.rowCount) errors.set(u.id, '«Родитель»: нельзя выбрать потомка — получится цикл');
+  }
+  return errors;
+}
+
+/**
+ * Применить массовые изменения: частичное обновление только присланных колонок.
+ *
+ * Одна транзакция, `SAVEPOINT` на строку: ошибка одной записи не откатывает остальные.
+ * Ответ 200 даже при частичном успехе — фронт подсвечивает строки из `failed`.
+ *
+ * @param {{ query: Function, connect: Function }} pool
+ * @param {string} entity
+ * @param {Array<{ id: number, patch: object }>} rawUpdates
+ * @returns {Promise<{ applied: number, updated: Array, failed: Array }>}
+ */
+async function applyBulkUpdates(pool, entity, rawUpdates) {
+  const reg = registryOf(entity);
+  const { updates, rowErrors } = normalizeUpdates(entity, rawUpdates);
+
+  const failed = [];
+  rowErrors.forEach((error, id) => failed.push({ id, error }));
+
+  const refErrors = await checkRefs(pool, reg, updates);
+  const candidates = updates.filter((u) => {
+    const error = refErrors.get(u.id);
+    if (error) {
+      failed.push({ id: u.id, error });
+      return false;
+    }
+    return true;
+  });
+  if (!candidates.length) return { applied: 0, updated: [], failed };
+
+  const updated = [];
+  await withTransaction(pool, async (client) => {
+    const parentErrors = await checkParents(client, reg, candidates);
+    for (const u of candidates) {
+      const parentError = parentErrors.get(u.id);
+      if (parentError) {
+        failed.push({ id: u.id, error: parentError });
+        continue;
+      }
+      await client.query('SAVEPOINT bulk_row');
+      try {
+        const stmt = updateStatement(reg.table, u.patch, u.id);
+        const res = await client.query(stmt.text, stmt.values);
+        if (!res.rowCount) {
+          const notFound = new Error('Запись не найдена');
+          notFound.code = 'NOT_FOUND';
+          throw notFound;
+        }
+        await client.query('RELEASE SAVEPOINT bulk_row');
+        updated.push({ id: u.id, patch: u.patch });
+      } catch (err) {
+        await client.query('ROLLBACK TO SAVEPOINT bulk_row');
+        failed.push({ id: u.id, error: friendlyError(err), code: err && err.code });
+      }
+    }
+  });
+
+  return { applied: updated.length, updated, failed };
+}
+
+module.exports = {
+  REGISTRIES,
+  MAX_ROWS,
+  MAX_FIELDS,
+  registryOf,
+  publicField,
+  getRegistryFields,
+  normalizeValue,
+  normalizeUpdates,
+  updateStatement,
+  friendlyError,
+  applyBulkUpdates,
+};
+
+

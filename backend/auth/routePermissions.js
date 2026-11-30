@@ -156,6 +156,11 @@ const RULES = [
   ...crud('/api/ar-gaps', 'gap'),
 
   listLookup('/api/ar-systems', 'system:export', SYSTEM_FK_READS),
+  // Массовая правка Каталога ИС (docs/registry-bulk-edit.md): отдельное право на массовую
+  // операцию + обычная запись. Правила стоят ДО `crud('/api/ar-systems')`: выигрывает первое.
+  { methods: ['PATCH'], pattern: /^\/api\/ar-systems\/bulk$/, permissions: ['system:write', 'system:bulkwrite'] },
+  // Метаданные полей для редакторов массовой правки: достаточно чтения карточки ИС.
+  { methods: ['GET'], pattern: /^\/api\/registries\/system\/fields$/, permissions: ['system:read'] },
   ...crud('/api/ar-systems', 'system'),
   { methods: ['POST'], pattern: re('/api/add-ar-systems'), permissions: ['system:write'] },
   { methods: ['GET', 'PUT'], pattern: re('/api/update-ar-systems'), permissions: ['system:write'] },
