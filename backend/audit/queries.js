@@ -2,25 +2,6 @@
 
 const MAX_LIMIT = 200;
 
-/** Для старых записей без entity_id: таблица/колонка кода. */
-const ENTITY_CODE_COLUMNS = {
-  ar_systems: { table: 'archrep.ar_systems', column: 'code' },
-  ar_technologies: { table: 'archrep.ar_technologies', column: 'name' },
-  ar_actors: { table: 'archrep.ar_actors', column: 'name' },
-  ar_business_functions: { table: 'archrep.ar_business_functions', column: 'name' },
-  ar_business_services: { table: 'archrep.ar_business_services', column: 'name' },
-  ar_organization_units: { table: 'archrep.ar_organization_units', column: 'name' },
-  ar_principles: { table: 'archrep.ar_principles', column: 'name' },
-  ar_adrs_principle: { table: 'archrep.ar_adrs_principle', column: 'code' },
-  ar_adrs_applied: { table: 'archrep.ar_adrs_applied', column: 'code' },
-  ar_gaps: { table: 'archrep.ar_gaps', column: 'code' },
-  ar_domains: { table: 'archrep.ar_domains', column: 'name' },
-  ar_certificates: { table: 'archrep.ar_certificates', column: 'code' },
-  ar_web_resources: { table: 'archrep.ar_web_resources', column: 'code' },
-  ar_system_functions: { table: 'archrep.ar_system_functions', column: 'name' },
-  ar_metamodel_relations: { table: 'archrep.ar_metamodel_relations', column: 'name' },
-};
-
 function integerOrNull(value) {
   const n = Number(value);
   return Number.isInteger(n) && n > 0 ? n : null;
@@ -96,46 +77,6 @@ async function getChange(pool, id) {
   return r.rows[0] || null;
 }
 
-async function entityHistory(pool, entityType, entityId, limit = 50) {
-  const id = integerOrNull(entityId);
-  if (!entityType || !id) return [];
-  const type = String(entityType).replace(/^archrep\./, '');
-  const r = await pool.query(
-    `SELECT id, changed_at, actor_user_id, actor_login, actor_display_name, db_user,
-            request_id, transaction_id, entity_type, entity_id, entity_key, entity_code,
-            action, source, before, after, changed_fields, context, restorable
-       FROM archrep.ar_change_log
-      WHERE (entity_type = $1 OR entity_type = 'archrep.' || $1)
-        AND (entity_id = $2 OR entity_key->>'id' = $2::text)
-      ORDER BY changed_at DESC, id DESC
-      LIMIT $3`,
-    [type, id, normLimit(limit, 50)],
-  );
-  if (r.rows.length) return r.rows;
-
-  // Совместимость со старыми записями, где entity_id не заполнился: ищем по коду.
-  const meta = ENTITY_CODE_COLUMNS[type];
-  if (!meta) return [];
-  const codeRes = await pool.query(
-    `SELECT ${meta.column}::text AS code FROM ${meta.table} WHERE id = $1`,
-    [id],
-  );
-  const code = codeRes.rows[0]?.code;
-  if (!code) return [];
-  const byCode = await pool.query(
-    `SELECT id, changed_at, actor_user_id, actor_login, actor_display_name, db_user,
-            request_id, transaction_id, entity_type, entity_id, entity_key, entity_code,
-            action, source, before, after, changed_fields, context, restorable
-       FROM archrep.ar_change_log
-      WHERE (entity_type = $1 OR entity_type = 'archrep.' || $1)
-        AND entity_code = $2
-      ORDER BY changed_at DESC, id DESC
-      LIMIT $3`,
-    [type, code, normLimit(limit, 50)],
-  );
-  return byCode.rows;
-}
-
 async function exportChanges(pool, filters = {}) {
   const { where, params } = buildWhere(filters);
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
@@ -151,4 +92,4 @@ async function exportChanges(pool, filters = {}) {
   return r.rows;
 }
 
-module.exports = { listChanges, getChange, entityHistory, exportChanges, buildWhere, normLimit };
+module.exports = { listChanges, getChange, exportChanges, buildWhere, normLimit };

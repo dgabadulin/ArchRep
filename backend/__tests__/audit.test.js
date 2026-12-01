@@ -10,7 +10,7 @@ const {
   getAuditContext,
 } = require('../audit/context');
 const { isWriteSql, installAuditedPool } = require('../audit/pool');
-const { buildWhere, normLimit, entityHistory } = require('../audit/queries');
+const { buildWhere, normLimit } = require('../audit/queries');
 const { tableLabel, entityPermission } = require('../audit/meta');
 
 test('audit context: actor/request/source из req', () => {
@@ -100,20 +100,4 @@ test('audit meta: подписи и права сущности', () => {
   assert.match(tableLabel('ar_systems'), /Информационные системы/);
   assert.equal(entityPermission('ar_systems'), 'system:read');
   assert.equal(entityPermission('ar_unknown'), null);
-});
-
-test('entityHistory: fallback по коду, если entity_id не заполнен', async () => {
-  const calls = [];
-  const pool = {
-    async query(sql, params) {
-      calls.push({ sql, params });
-      if (sql.includes('FROM archrep.ar_systems')) return { rows: [{ code: 'SERP' }] };
-      if (sql.includes('entity_code = $2')) return { rows: [{ id: 1, entity_code: 'SERP' }] };
-      return { rows: [] };
-    },
-  };
-  const rows = await entityHistory(pool, 'ar_systems', 42, 10);
-  assert.equal(rows.length, 1);
-  assert.equal(rows[0].entity_code, 'SERP');
-  assert.equal(calls.length, 3);
 });

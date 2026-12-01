@@ -1,8 +1,8 @@
 'use strict';
 
 const express = require('express');
-const { listChanges, getChange, entityHistory, exportChanges } = require('./queries');
-const { entityMeta, tableLabel, entityPermission } = require('./meta');
+const { listChanges, getChange, exportChanges } = require('./queries');
+const { entityMeta, tableLabel } = require('./meta');
 const { buildExcelBuffer } = require('../excelHelper');
 
 function decorate(row) {
@@ -10,31 +10,11 @@ function decorate(row) {
   return { ...row, entity_label: tableLabel(row.entity_type) };
 }
 
-function canReadEntity(req, entityType) {
-  const required = entityPermission(entityType);
-  if (!required) return true;
-  return Array.isArray(req.permissions) && req.permissions.includes(required);
-}
-
 function createAuditRouter(pool) {
   const router = express.Router();
 
   router.get('/meta', (req, res) => {
     res.json(entityMeta());
-  });
-
-  router.get('/entity/:entityType/:id', async (req, res) => {
-    try {
-      const { entityType, id } = req.params;
-      if (!canReadEntity(req, entityType)) {
-        return res.status(403).json({ error: 'Недостаточно прав для истории этой сущности' });
-      }
-      const rows = await entityHistory(pool, entityType, id, req.query.limit);
-      res.json({ entity_type: entityType, entity_label: tableLabel(entityType), rows: rows.map(decorate) });
-    } catch (err) {
-      console.error('[audit] entity history:', err.message);
-      res.status(500).json({ error: 'Не удалось прочитать историю изменений' });
-    }
   });
 
   router.get('/:id', async (req, res) => {

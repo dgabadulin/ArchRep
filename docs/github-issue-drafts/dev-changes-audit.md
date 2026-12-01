@@ -7,7 +7,7 @@ GitHub: https://github.com/dgabadulin/ArchRep/issues/77
 
 ## Цель
 
-Реализовать в ядре ИСАР **аудит изменений**: журнал «кто, когда и что изменил» по реестровым сущностям, архитектурным заключениям и служебным операциям — с просмотром истории на формах и отдельным экраном.
+Реализовать в ядре ИСАР **аудит изменений**: журнал «кто, когда и что изменил» по реестровым сущностям, архитектурным заключениям и служебным операциям — с отдельным экраном.
 
 ## Контекст (зачем)
 
@@ -32,7 +32,6 @@ GitHub: https://github.com/dgabadulin/ArchRep/issues/77
    - Прямые правки через DBeaver/psql без контекста фиксируются как `source='direct_sql'`, `actor_user_id=NULL`, `db_user=session_user`.
    - `TRUNCATE` аудируемых таблиц запрещён; для него отдельный statement-trigger не добавляем — это нарушение регламента.
 3. **Просмотр:**
-   - блок «История изменений» на карточках реестров и в архитектурных заключениях (кто/когда/поле/было → стало);
    - отдельный экран («Настройки → Аудит изменений» или «Администрирование») со списком и фильтрами: период, пользователь, сущность, действие, источник;
    - экспорт по текущему фильтру.
 4. **RBAC:** новые права `audit:read` (по умолчанию только `SYSTEM_ADMIN`) и `audit:export` — `permissionsCatalog.js` (`ALL_PERMISSIONS` + `ROLE_PERMISSIONS`), правила в `routePermissions.js`, `npm run check:routes` зелёный; после добавления — перезапуск API (`bootstrapAuth` синхронизирует права).
@@ -89,7 +88,7 @@ GitHub: https://github.com/dgabadulin/ArchRep/issues/77
 - [ ] Права `audit:read`, `audit:export` в `permissionsCatalog.js` (+ матрица ролей), правила в `routePermissions.js`, `npm run check:routes` зелёный, после перезапуска API права синхронизированы.
 - [ ] Изменения фиксируются для выбранных сущностей: insert/update/delete, поля «было → стало», кто/когда/источник.
 - [ ] Изменение статуса системы/функции/потока при утверждении ADR попадает в журнал со ссылкой на заключение (`context.adr_code`) — закрывает находку #74.
-- [ ] UI: блок «История изменений» на карточке + экран со списком, фильтрами и экспортом; доступ строго по правам.
+- [ ] UI: экран со списком, фильтрами и экспортом; доступ строго по правам.
 - [ ] Ручная проверка: изменить карточку ИС, изменить статус, утвердить заключение, выполнить импорт — в журнале корректные записи с пользователем и источником.
 
 ## Реализация (issue #77)
@@ -97,9 +96,8 @@ GitHub: https://github.com/dgabadulin/ArchRep/issues/77
 - [x] Dual-миграция `20261201120000_change_log.sql` + `.js`: `ar_change_log`, `set_audit_context`, `audit_row`, триггеры на всех таблицах `archrep`.
 - [x] Repair-миграция `20261201130000_audit_row_srf_fix.sql` + `.js`: убран set-returning function из `WHERE` (`jsonb_object_keys`).
 - [x] BFF-контекст: `backend/audit/context.js`, `installAuditedPool`, `withTransaction`, импорт, job runner, bootstrap.
-- [x] API: `GET /api/audit`, `/api/audit/meta`, `/api/audit/entity/:type/:id`, `/api/audit/:id`, экспорт.
+- [x] API: `GET /api/audit`, `/api/audit/meta`, `/api/audit/:id`, экспорт.
 - [x] RBAC: `audit:read`, `audit:export`; экран «Администрирование → Аудит изменений».
-- [x] История изменений на карточке ИС.
 - [x] `bootstrapAuth` — дифференциальный.
 - [ ] Retention/партиционирование — после MVP.
 - [ ] Откат значений — отдельный этап (журнал хранит `before`/`after`).

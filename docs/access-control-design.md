@@ -458,7 +458,7 @@ Effective permissions = объединение permissions всех назнач
 | `PATCH /api/ar-systems/bulk` | `system:write` + `system:bulkwrite` (массовая правка, [registry-bulk-edit.md](./registry-bulk-edit.md)) |
 | `GET /api/registries/<entity>/fields` | `<entity>:read` (метаданные полей массовой правки) |
 | `PATCH /api/registries/<entity>/bulk` | `<entity>:write` + `<entity>:bulkwrite` (массовая правка всех реестров, [registry-bulk-edit.md](./registry-bulk-edit.md)) |
-| `GET /api/audit`, `/api/audit/meta`, `/api/audit/entity/:type/:id` | `audit:read`; экспорт — `audit:export` (issue #77) |
+| `GET /api/audit`, `/api/audit/meta` | `audit:read`; экспорт — `audit:export` (issue #77) |
 
 См. §10.6 (реестр ≠ lookup, вкладки-срезы карточки).
 

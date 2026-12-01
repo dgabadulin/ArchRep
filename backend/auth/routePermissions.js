@@ -173,7 +173,6 @@ const RULES = [
 
   // Аудит изменений (issue #77). Точные пути — до generic `/api/audit/:id`.
   { methods: ['GET'], pattern: /^\/api\/audit\/meta$/, permissions: ['audit:read'] },
-  { methods: ['GET'], pattern: /^\/api\/audit\/entity\/[^/]+\/[0-9]+$/, permissions: ['audit:read'] },
   { methods: ['GET'], pattern: /^\/api\/audit\/[0-9]+$/, permissions: ['audit:read'] },
   { methods: ['GET'], pattern: /^\/api\/audit\/?$/, permissions: ['audit:read'], exportPermission: 'audit:export' },
 

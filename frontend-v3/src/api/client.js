@@ -121,8 +121,6 @@ export const api = {
   getAuditMeta: () => request('/api/audit/meta'),
   getAuditChanges: (params) => request('/api/audit' + buildAuditQuery(params)),
   getAuditChange: (id) => request(`/api/audit/${id}`),
-  getAuditEntityHistory: (entityType, id, params = {}) =>
-    request(`/api/audit/entity/${encodeURIComponent(entityType)}/${encodeURIComponent(id)}` + buildAuditQuery(params)),
   exportAuditChanges: (params = {}) => request('/api/audit' + buildAuditQuery({ ...params, excel: 1 })),
 
   getSystem: (id) => request(`/api/ar-systems/${id}`),
