@@ -171,6 +171,12 @@ const RULES = [
   { methods: ['POST'], pattern: /^\/api\/jobs\/\d+\/run$/, permissions: ['jobs:execute'] },
   { methods: ['PATCH'], pattern: /^\/api\/jobs\/\d+$/, permissions: ['jobs:execute'] },
 
+  // Аудит изменений (issue #77). Точные пути — до generic `/api/audit/:id`.
+  { methods: ['GET'], pattern: /^\/api\/audit\/meta$/, permissions: ['audit:read'] },
+  { methods: ['GET'], pattern: /^\/api\/audit\/entity\/[^/]+\/[0-9]+$/, permissions: ['audit:read'] },
+  { methods: ['GET'], pattern: /^\/api\/audit\/[0-9]+$/, permissions: ['audit:read'] },
+  { methods: ['GET'], pattern: /^\/api\/audit\/?$/, permissions: ['audit:read'], exportPermission: 'audit:export' },
+
   // Domain
   ...crud('/api/principles', 'principle'),
   ...crud('/api/decisions/principle', 'adr_principle'),

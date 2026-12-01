@@ -31,6 +31,9 @@ const { buildMxfile, mergeMxfileWithData } = require('./incrementDiagram');
 const { formatSysFuncComment } = require('./sysFuncMarkers');
 const { HttpError, withTransaction, sendTransactionError } = require('./dbTx');
 const { getRegistryFields, applyBulkUpdates } = require('./registryBulk');
+const { installAuditedPool } = require('./audit/pool');
+const { runWithAuditContext, newId } = require('./audit/context');
+const { createAuditRouter } = require('./audit/routes');
 const {
   normalizeInterfaceTypeIds,
   syncSystemInterfaceTypes,
@@ -131,6 +134,7 @@ const pool = new Pool({
   port: process.env.DB_PORT,
   connectionTimeoutMillis: 10_000,
 });
+installAuditedPool(pool);
 
 /** node-postgres не принимает undefined в параметрах запроса — подставляем SQL NULL */
 function pgParam(v) {
@@ -176,6 +180,7 @@ app.use((req, res, next) => {
 });
 app.use(express.json({ limit: '20mb' }));
 app.use(createAuthMiddleware(pool));
+app.use('/api/audit', createAuditRouter(pool));
 app.use('/api/auth', createAuthRouter(pool));
 app.use('/api/admin', createAdminRouter(pool));
 
@@ -603,6 +608,7 @@ app.get('/api/registries/system/fields', (req, res) => {
  */
 app.patch('/api/ar-systems/bulk', async (req, res) => {
   try {
+    if (req.audit) req.audit.context = { ...(req.audit.context || {}), registry: 'system' };
     const result = await applyBulkUpdates(pool, 'system', (req.body || {}).updates);
     res.json(result);
   } catch (err) {
@@ -624,6 +630,7 @@ app.get('/api/registries/:entity/fields', (req, res) => {
 
 app.patch('/api/registries/:entity/bulk', async (req, res) => {
   try {
+    if (req.audit) req.audit.context = { ...(req.audit.context || {}), registry: req.params.entity };
     const result = await applyBulkUpdates(pool, req.params.entity, (req.body || {}).updates);
     res.json(result);
   } catch (err) {
@@ -4165,6 +4172,15 @@ async function handleImportRun(req, res, apply) {
     const onExists = ['skip', 'update', 'fail'].includes(b.onExists) ? b.onExists : 'update';
     const protocolMode = b.protocolMode === 'errors' ? 'errors' : 'all';
     const buffer = Buffer.from(String(b.fileBase64).replace(/^data:[^;]+;base64,/, ''), 'base64');
+    if (req.audit) {
+      req.audit.source = 'import';
+      req.audit.context = {
+        ...(req.audit.context || {}),
+        entity,
+        apply,
+        batch_id: req.audit.requestId,
+      };
+    }
     const result = await runImport(entity, {
       buffer,
       apply,
@@ -4173,6 +4189,7 @@ async function handleImportRun(req, res, apply) {
       pool,
       queries,
       getParam,
+      audit: req.audit,
     });
     res.json({
       summary: result.summary,
@@ -4467,7 +4484,15 @@ app.delete('/api/togaf/business-functions/:id', async (req, res) => {
       console.error(e.message);
       process.exit(1);
     }
-    await bootstrapAuth(pool);
+    await runWithAuditContext({
+      source: 'bootstrap',
+      actorId: null,
+      actorLogin: null,
+      actorDisplayName: null,
+      requestId: newId(),
+      transactionId: newId(),
+      context: { operation: 'bootstrapAuth' },
+    }, () => bootstrapAuth(pool));
     try {
       jobRunner.start();
     } catch (err) {

@@ -23,6 +23,9 @@
       <button :class="['tab', { active: activeTab === 'integrations' }]" @click="activeTab = 'integrations'; loadIntegrationFlows()">
         Интеграции
       </button>
+      <button v-if="isEdit" :class="['tab', { active: activeTab === 'audit' }]" @click="activeTab = 'audit'">
+        История
+      </button>
     </div>
 
     <div v-if="loading && activeTab === 'data'" class="loading">Загрузка...</div>
@@ -305,6 +308,16 @@
       <p v-if="isEdit && !integrationsLoading && integrationFlows.length === 0" class="empty">Нет интеграционных потоков с участием этой системы.</p>
     </div>
 
+    <div v-else-if="activeTab === 'audit'" class="card">
+      <p class="tab-hint">История изменений карточки: кто, когда и что изменил.</p>
+      <AuditHistoryPanel
+        v-if="isEdit"
+        entity-type="ar_systems"
+        :entity-id="systemId"
+        :limit="50"
+      />
+    </div>
+
     <SaveBar
       :saving="saving"
       :saved="savedOk"
@@ -338,6 +351,7 @@ import { api } from '../api/client'
 import { togafApi } from '../api'
 import { getConfig } from '@/config/params'
 import EntityLinksTableGraph from '../components/EntityLinksTableGraph.vue'
+import AuditHistoryPanel from '../components/AuditHistoryPanel.vue'
 import PartnerSelectField from '../components/PartnerSelectField.vue'
 import SaveBar from '../components/SaveBar.vue'
 import { useCollectionDraft } from '../composables/useCollectionDraft'

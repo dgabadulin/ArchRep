@@ -48,6 +48,8 @@ const ALL_PERMISSIONS = [
   'roles:read', 'roles:assign', 'roles:write',
   'system_admin:restart',
   'ai_architect:use',
+  // Аудит изменений (issue #77): только чтение и экспорт; писать в журнал может только trigger.
+  'audit:read', 'audit:export',
   // Массовая правка реестров (issue #145): отдельные коды на массовую операцию.
   // В ROLE_PERMISSIONS намеренно не входят — выдаются администратором через UI.
   'technology:bulkwrite',

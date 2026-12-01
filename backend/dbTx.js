@@ -1,5 +1,7 @@
 'use strict';
 
+const { getAuditContext, setAuditContext } = require('./audit/context');
+
 /**
  * Безопасные транзакции поверх `pg.Pool`.
  *
@@ -73,6 +75,8 @@ async function withTransaction(pool, handler, opts = {}) {
   try {
     stage('begin');
     await client.query('BEGIN');
+    const audit = opts.audit || getAuditContext();
+    if (audit) await setAuditContext(client, audit);
     const result = await handler(client, stage);
     stage('commit');
     await client.query('COMMIT');

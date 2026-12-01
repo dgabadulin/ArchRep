@@ -19,6 +19,18 @@ function buildQuery(params) {
   return s ? '?' + s : ''
 }
 
+function buildAuditQuery(params = {}) {
+  const q = new URLSearchParams()
+  for (const key of ['from', 'to', 'actor_id', 'entity_type', 'entity_id', 'action', 'source', 'transaction_id', 'search']) {
+    if (params[key] != null && String(params[key]).trim() !== '') q.set(key, String(params[key]))
+  }
+  if (params.limit != null) q.set('limit', String(params.limit))
+  if (params.offset != null) q.set('offset', String(params.offset))
+  if (params.excel) q.set('excel', '1')
+  const s = q.toString()
+  return s ? '?' + s : ''
+}
+
 function authHeaders() {
   const token = getToken()
   return token ? { Authorization: `Bearer ${token}` } : {}
@@ -104,6 +116,14 @@ export const api = {
     body: JSON.stringify({ updates }),
   }),
   bulkUpdateSystems: (updates) => request('/api/ar-systems/bulk', { method: 'PATCH', body: JSON.stringify({ updates }) }),
+
+  /** Аудит изменений (issue #77). */
+  getAuditMeta: () => request('/api/audit/meta'),
+  getAuditChanges: (params) => request('/api/audit' + buildAuditQuery(params)),
+  getAuditChange: (id) => request(`/api/audit/${id}`),
+  getAuditEntityHistory: (entityType, id, params = {}) =>
+    request(`/api/audit/entity/${encodeURIComponent(entityType)}/${encodeURIComponent(id)}` + buildAuditQuery(params)),
+  exportAuditChanges: (params = {}) => request('/api/audit' + buildAuditQuery({ ...params, excel: 1 })),
 
   getSystem: (id) => request(`/api/ar-systems/${id}`),
   createSystem: (body) => request('/api/add-ar-systems', { method: 'POST', body: JSON.stringify(body) }),

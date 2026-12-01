@@ -1,6 +1,7 @@
 'use strict';
 
 const express = require('express');
+const { setAuditContext, getAuditContext } = require('../audit/context');
 const { hashPassword } = require('./password');
 const { buildExcelBuffer } = require('../excelHelper');
 
@@ -416,6 +417,8 @@ async function withTransaction(pool, fn) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    const audit = getAuditContext();
+    if (audit) await setAuditContext(client, audit);
     const result = await fn(client);
     await client.query('COMMIT');
     return result;

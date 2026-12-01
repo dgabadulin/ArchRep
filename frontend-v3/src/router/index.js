@@ -104,6 +104,7 @@ const routes = [
       { path: 'settings/administration/roles', name: 'admin-roles', component: () => import('../views/AdminRolesView.vue'), meta: { title: 'Роли', requiredPermissions: ['roles:read'] } },
       { path: 'settings/administration/roles/new', name: 'admin-role-new', component: () => import('../views/AdminRoleForm.vue'), meta: { title: 'Новая роль', requiredPermissions: ['roles:write'] } },
       { path: 'settings/administration/roles/:id/edit', name: 'admin-role-edit', component: () => import('../views/AdminRoleForm.vue'), meta: { title: 'Редактирование роли', requiredPermissions: ['roles:read'] } },
+      { path: 'settings/administration/audit', name: 'admin-audit', component: () => import('../views/AuditLogView.vue'), meta: { title: 'Аудит изменений', requiredPermissions: ['audit:read'] } },
     ],
   },
 ]

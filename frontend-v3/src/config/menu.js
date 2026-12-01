@@ -74,6 +74,7 @@ export const menuItems = [
     children: [
       { label: 'Пользователи', path: '/settings/administration/users', icon: 'user', requiredPermission: 'users:read' },
       { label: 'Роли', path: '/settings/administration/roles', icon: 'book', requiredPermission: 'roles:read' },
+      { label: 'Аудит изменений', path: '/settings/administration/audit', icon: 'history', requiredPermission: 'audit:read' },
     ],
   },
   {

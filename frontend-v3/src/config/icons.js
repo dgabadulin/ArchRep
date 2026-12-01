@@ -34,6 +34,7 @@ export const menuIconNames = {
   target: 'Target',
   shield: 'Shield',
   server: 'Server',
+  history: 'History',
 }
 
 export function getMenuIconName(name) {

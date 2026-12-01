@@ -29,6 +29,7 @@ const routerFileByName = {
   createAdminRouter: 'backend/auth/adminRoutes.js',
   createJobsRouter: 'backend/jobsRoutes.js',
   createAiRouter: 'backend/ai/aiRoutes.js',
+  createAuditRouter: 'backend/audit/routes.js',
 };
 
 const mounts = []; // { file, prefix }

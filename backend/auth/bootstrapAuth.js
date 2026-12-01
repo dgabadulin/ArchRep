@@ -13,7 +13,11 @@ async function ensureRolesAndPermissions(pool) {
          name = EXCLUDED.name,
          description = EXCLUDED.description,
          is_system = true,
-         is_active = true`,
+         is_active = true
+       WHERE archrep.ar_roles.name IS DISTINCT FROM EXCLUDED.name
+          OR archrep.ar_roles.description IS DISTINCT FROM EXCLUDED.description
+          OR archrep.ar_roles.is_system IS DISTINCT FROM true
+          OR archrep.ar_roles.is_active IS DISTINCT FROM true`,
       [r.code, r.name, r.description || null]
     );
   }
@@ -31,13 +35,36 @@ async function ensureRolesAndPermissions(pool) {
       const roleRes = await pool.query(`SELECT id FROM archrep.ar_roles WHERE code = 'SYSTEM_ADMIN'`);
       if (roleRes.rows.length) {
         const roleId = roleRes.rows[0].id;
-        await pool.query(`DELETE FROM archrep.ar_role_permissions WHERE role_id = $1`, [roleId]);
-        for (const permCode of ALL_PERMISSIONS) {
+        const currentRes = await pool.query(
+          `SELECT p.code
+             FROM archrep.ar_role_permissions rp
+             JOIN archrep.ar_permissions p ON p.id = rp.permission_id
+            WHERE rp.role_id = $1`,
+          [roleId]
+        );
+        const current = new Set(currentRes.rows.map((r) => r.code));
+        const desired = new Set(ALL_PERMISSIONS);
+        const missing = [...desired].filter((code) => !current.has(code));
+        const extra = [...current].filter((code) => !desired.has(code));
+
+        if (missing.length) {
           await pool.query(
             `INSERT INTO archrep.ar_role_permissions (role_id, permission_id)
-             SELECT $1, p.id FROM archrep.ar_permissions p WHERE p.code = $2
+             SELECT $1, p.id
+               FROM archrep.ar_permissions p
+              WHERE p.code = ANY($2::text[])
              ON CONFLICT DO NOTHING`,
-            [roleId, permCode]
+            [roleId, missing]
+          );
+        }
+        if (extra.length) {
+          await pool.query(
+            `DELETE FROM archrep.ar_role_permissions rp
+              USING archrep.ar_permissions p
+              WHERE rp.role_id = $1
+                AND rp.permission_id = p.id
+                AND p.code = ANY($2::text[])`,
+            [roleId, extra]
           );
         }
       }

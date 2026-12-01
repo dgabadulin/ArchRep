@@ -239,6 +239,7 @@ Effective permissions = объединение permissions всех назнач
 |------------|--------|
 | `system:read` / `write` / `delete` / `export` | Каталог ИС и модулей |
 | `system:bulkwrite` | Массовая правка Каталога ИС (инлайн-режим в реестре; вместе с `system:write`); роли выдаётся администратором через UI (`roles:write`) |
+| `audit:read` / `audit:export` | Аудит изменений (issue #77): чтение и экспорт журнала; по умолчанию только `SYSTEM_ADMIN` |
 | `<entity>:bulkwrite` | Массовая правка остальных реестров (`technology`, `actor`, `business_function`, `business_service`, `organization_unit`, `principle`, `adr_principle`, `adr_applied`, `gap`, `domain`, `certificate`, `web_resource`, `integration_flow`, `system_function`, `metamodel_relation`); вместе с `<entity>:write`, роли выдаются администратором |
 | `system_function:read` / `write` / `delete` / `export` | Функции ИС (реестр #76) |
 | `integration_flow:read` / `write` / `delete` / `export` | Реестр интеграций |
@@ -319,6 +320,7 @@ Effective permissions = объединение permissions всех назнач
 | **Application** |
 | `system:*` | R,E | R,W,D,E | R,W,D,E | R,W,D,E |
 | `system:bulkwrite` | — | — | — | X |
+| `audit:read` / `audit:export` | — | — | — | R,E |
 | `<entity>:bulkwrite` (все остальные реестры) | — | — | — | X |
 | `system_function:*` | R,E | R,W,D,E | R,W,D,E | R,W,D,E |
 | `integration_flow:*` | R,E | R,W,D,E | R,W,D,E | R,W,D,E |
@@ -381,6 +383,7 @@ Effective permissions = объединение permissions всех назнач
 | 15 | Каталог ИС | `/systems` | `system:read` | `system:write` | `system:delete` | |
 | 15a | Массовая правка Каталога ИС (режим в реестре) | `/systems` | `system:read` | `system:write` + `system:bulkwrite` | — | инлайн-режим, [registry-bulk-edit.md](./registry-bulk-edit.md) |
 | 15b | Массовая правка остальных реестров (режим в реестре) | все list-view | `<entity>:read` | `<entity>:write` + `<entity>:bulkwrite` | — | [registry-bulk-edit.md](./registry-bulk-edit.md) |
+| 15c | Аудит изменений (issue #77) | `/settings/administration/audit` | `audit:read` | — | — | `audit:export` для Excel; [dev-changes-audit.md](./github-issue-drafts/dev-changes-audit.md) |
 | 16 | Реестр интеграций | `/integrations` | `integration_flow:read` | `integration_flow:write` | `integration_flow:delete` | |
 | 17 | Реестр веб-ресурсов | `/web-resources` (+ new/edit) | `web_resource:read` | `web_resource:write` | `web_resource:delete` | export → `web_resource:export` |
 | 17a | Реестр доменов | `/domains` (+ new/edit) | `domain:read` | `domain:write` | `domain:delete` | export → `domain:export`; [#67](https://github.com/dgabadulin/ArchRep/issues/67) |
@@ -455,6 +458,7 @@ Effective permissions = объединение permissions всех назнач
 | `PATCH /api/ar-systems/bulk` | `system:write` + `system:bulkwrite` (массовая правка, [registry-bulk-edit.md](./registry-bulk-edit.md)) |
 | `GET /api/registries/<entity>/fields` | `<entity>:read` (метаданные полей массовой правки) |
 | `PATCH /api/registries/<entity>/bulk` | `<entity>:write` + `<entity>:bulkwrite` (массовая правка всех реестров, [registry-bulk-edit.md](./registry-bulk-edit.md)) |
+| `GET /api/audit`, `/api/audit/meta`, `/api/audit/entity/:type/:id` | `audit:read`; экспорт — `audit:export` (issue #77) |
 
 См. §10.6 (реестр ≠ lookup, вкладки-срезы карточки).
 
@@ -883,3 +887,4 @@ Content-Type: application/json
 | 0.3.16 | 2026-08-13 | #67 реестр доменов: `domain:*` в каталоге/матрицах/меню/API; anyOf lookup; ссылка на `domain-registry-schema.md` |
 | 0.3.17 | 2026-11-30 | Массовая правка реестров (пилот Каталог ИС): `<entity>:bulkwrite`, `PATCH /api/ar-systems/bulk`, `GET /api/registries/system/fields`; см. [registry-bulk-edit.md](./registry-bulk-edit.md) |
 | 0.3.18 | 2026-12-01 | #145 массовая правка всех доменных реестров: `PATCH /api/registries/<entity>/bulk`, `GET /api/registries/<entity>/fields`, `*:bulkwrite`, даты в инлайн-редакторе; см. [registry-bulk-edit.md](./registry-bulk-edit.md) |
+| 0.3.19 | 2026-12-01 | #77 аудит изменений: `ar_change_log`, триггеры + BFF-контекст, `audit:read/export`, экран аудита и история на карточке ИС; см. [dev-changes-audit.md](./github-issue-drafts/dev-changes-audit.md) |

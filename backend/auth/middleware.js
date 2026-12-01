@@ -9,6 +9,7 @@ const {
   hasAnyPermission,
 } = require('./userPermissions');
 const { isPublicPath, resolveRequiredPermissions } = require('./routePermissions');
+const { auditContextFromRequest, runWithAuditContext } = require('../audit/context');
 
 function formatForbiddenRu(required, missing, mode) {
   const codes = (Array.isArray(missing) && missing.length)
@@ -38,6 +39,22 @@ function sendForbidden(res, required, missing, mode) {
   });
 }
 
+function auditSourceForPath(pathname) {
+  const p = String(pathname || '');
+  if (p.includes('/bulk')) return 'bulk';
+  if (p.startsWith('/api/decisions') || p.includes('/adr-increment')) return 'adr';
+  if (p.startsWith('/api/import')) return 'import';
+  if (p.startsWith('/api/jobs')) return 'job';
+  if (p.startsWith('/api/settings/service-operations') || p.startsWith('/api/service-operations')) return 'service_operation';
+  return 'ui';
+}
+
+function withAuditContext(req, next) {
+  const ctx = auditContextFromRequest(req, auditSourceForPath(req.path));
+  req.audit = ctx;
+  return runWithAuditContext(ctx, next);
+}
+
 function createAuthMiddleware(pool) {
   return async function authMiddleware(req, res, next) {
     try {
@@ -51,11 +68,13 @@ function createAuthMiddleware(pool) {
         req.user = req.auth.user;
         req.permissions = req.auth.permissions;
         req.roles = req.auth.roles;
-        return next();
+        return withAuditContext(req, next);
       }
 
       if (isPublicPath(req.path)) {
-        return next();
+        const ctx = auditContextFromRequest(req, 'auth');
+        req.audit = ctx;
+        return runWithAuditContext(ctx, next);
       }
 
       const header = req.headers.authorization || '';
@@ -78,39 +97,44 @@ function createAuthMiddleware(pool) {
       req.permissions = ctx.permissions;
       req.roles = ctx.roles;
 
-      const required = resolveRequiredPermissions(req.method, req.path, req.query || {});
-      if (required === null) {
-        return sendForbidden(res, ['<mapped-route>'], ['<no-permission-mapping>']);
-      }
-      if (Array.isArray(required) && required.length === 0) {
-        return next();
-      }
+      // Дальше выполняем весь запрос в AsyncLocalStorage-контексте аудита.
+      const auditCtx = auditContextFromRequest(req, auditSourceForPath(req.path));
+      req.audit = auditCtx;
+      return runWithAuditContext(auditCtx, () => {
+        const required = resolveRequiredPermissions(req.method, req.path, req.query || {});
+        if (required === null) {
+          return sendForbidden(res, ['<mapped-route>'], ['<no-permission-mapping>']);
+        }
+        if (Array.isArray(required) && required.length === 0) {
+          return next();
+        }
 
-      if (required && required.anyOf) {
-        const result = hasAnyPermission(req.permissions, required.anyOf);
+        if (required && required.anyOf) {
+          const result = hasAnyPermission(req.permissions, required.anyOf);
+          if (!result.ok) {
+            return sendForbidden(res, result.required, result.missing, 'anyOf');
+          }
+          return next();
+        }
+
+        // import apply: also require resource write when entity_type known
+        let checkList = Array.isArray(required) ? required : [];
+        if (
+          req.method === 'POST' &&
+          req.path === '/api/import/apply' &&
+          req.body &&
+          req.body.entity_type
+        ) {
+          const writePerm = `${String(req.body.entity_type)}:write`;
+          checkList = [...new Set([...checkList, writePerm])];
+        }
+
+        const result = hasAllPermissions(req.permissions, checkList);
         if (!result.ok) {
-          return sendForbidden(res, result.required, result.missing, 'anyOf');
+          return sendForbidden(res, result.required, result.missing);
         }
         return next();
-      }
-
-      // import apply: also require resource write when entity_type known
-      let checkList = Array.isArray(required) ? required : [];
-      if (
-        req.method === 'POST' &&
-        req.path === '/api/import/apply' &&
-        req.body &&
-        req.body.entity_type
-      ) {
-        const writePerm = `${String(req.body.entity_type)}:write`;
-        checkList = [...new Set([...checkList, writePerm])];
-      }
-
-      const result = hasAllPermissions(req.permissions, checkList);
-      if (!result.ok) {
-        return sendForbidden(res, result.required, result.missing);
-      }
-      return next();
+      });
     } catch (err) {
       console.error('authMiddleware', err);
       return res.status(500).json({ error: 'Auth error' });

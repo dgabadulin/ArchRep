@@ -2,6 +2,13 @@
 
 const { getHandler } = require('./handlers');
 const { createJobContext } = require('./context');
+const {
+  getAuditContext,
+  newId,
+  runWithAuditContext,
+  setAuditSessionContext,
+  clearAuditSessionContext,
+} = require('../audit/context');
 
 const TICK_MS = 60 * 1000;
 
@@ -64,6 +71,23 @@ function createJobRunner(pool, queries) {
     const logLines = [];
 
     try {
+      const baseAudit = getAuditContext();
+      const audit = {
+        ...(baseAudit || {}),
+        actorId: (baseAudit && baseAudit.actorId) ?? triggeredByUserId ?? null,
+        source: 'job',
+        context: {
+          ...((baseAudit && baseAudit.context) || {}),
+          job_code: job.code,
+          job_id: Number(job.id),
+          trigger,
+          run_id: null,
+        },
+      };
+      audit.transactionId = audit.transactionId || newId();
+      audit.requestId = audit.requestId || audit.transactionId;
+      await setAuditSessionContext(client, audit);
+
       locked = await tryAdvisoryLock(client, job.code);
       if (!locked) {
         const err = new Error(`Задание «${job.code}» уже выполняется`);
@@ -79,6 +103,8 @@ function createJobRunner(pool, queries) {
         triggeredByUserId,
       ]);
       runId = runIns.rows[0].id;
+      audit.context.run_id = runId;
+      await setAuditSessionContext(client, audit);
 
       const ctx = createJobContext({
         pool,
@@ -92,7 +118,7 @@ function createJobRunner(pool, queries) {
 
       let result;
       try {
-        result = await handler(ctx);
+        result = await runWithAuditContext(audit, () => handler(ctx));
       } catch (handlerErr) {
         const msg = handlerErr.message || String(handlerErr);
         await finishRun(client, {
@@ -129,6 +155,7 @@ function createJobRunner(pool, queries) {
           /* ignore */
         }
       }
+      try { await clearAuditSessionContext(client); } catch (_) { /* ignore */ }
       client.release();
     }
   }

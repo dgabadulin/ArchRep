@@ -1,5 +1,6 @@
 const XLSX = require('xlsx');
 const { parseWorkbookBuffer } = require('./excel');
+const { getAuditContext, setAuditContext } = require('../audit/context');
 
 /**
  * Generic import runner.
@@ -60,6 +61,8 @@ async function runEntityImport(adapter, opts) {
 
   try {
     await client.query('BEGIN');
+    const audit = opts.audit || getAuditContext();
+    if (audit) await setAuditContext(client, audit);
     const refs = await adapter.loadRefs(client, queries);
 
     for (const row of parsed.rows) {

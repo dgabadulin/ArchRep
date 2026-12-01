@@ -25,7 +25,7 @@
 | `domain-registry-schema.md` | Реестр доменов + FK/проекция на веб-ресурсах | [#67](https://github.com/dgabadulin/ArchRep/issues/67) |
 | `job-runner-design.md` | Планировщик заданий, проверка сроков доменов, CHK_* | [#68](https://github.com/dgabadulin/ArchRep/issues/68) |
 | `table-column-filters-spec.md` | Фильтрация по колонкам в табличных формах (Excel-подобная) | [#72](https://github.com/dgabadulin/ArchRep/issues/72) |
-| — (драфт: `github-issue-drafts/dev-changes-audit.md`) | Аудит изменений: журнал кто/когда/что изменил (реестры, ADR, статусы) | [#77](https://github.com/dgabadulin/ArchRep/issues/77) |
+| `github-issue-drafts/dev-changes-audit.md` | Аудит изменений: журнал кто/когда/что изменил (реестры, ADR, статусы) | [#77](https://github.com/dgabadulin/ArchRep/issues/77) |
 | `ai-architect.md` | ИИ-архитектор: встроенный ИИ-агент (панель, агентный цикл, открытие форм) | [#78](https://github.com/dgabadulin/ArchRep/issues/78) |
 | `form-save-mechanism.md` | Единый механизм сохранения экранных форм: «Сохранить» / «Сохранить и закрыть», dirty-guard | [#111](https://github.com/dgabadulin/ArchRep/issues/111) |
 | `registry-bulk-edit.md` | Массовая правка реестров: инлайн-режим, каталог полей, `bulkwrite`, все list-view | [#145](https://github.com/dgabadulin/ArchRep/issues/145) |

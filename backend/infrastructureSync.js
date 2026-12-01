@@ -1,5 +1,7 @@
 'use strict';
 
+const { getAuditContext, setAuditContext } = require('./audit/context');
+
 /**
  * Синхронизация каталога инфраструктуры из Netbox.
  *
@@ -114,6 +116,8 @@ async function syncInfrastructureFromNetbox(pool, deps = {}) {
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
+      const audit = getAuditContext();
+      if (audit) await setAuditContext(client, audit);
 
       for (const raw of items) {
         const item = buildNetboxItem(kind, raw, cfg);
