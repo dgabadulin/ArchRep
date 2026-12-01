@@ -68,6 +68,17 @@
   ></textarea>
 
   <input
+    v-else-if="field.type === 'date'"
+    class="cell-input"
+    :class="{ invalid }"
+    type="date"
+    :value="dateValue"
+    :disabled="disabled"
+    :title="columnHint"
+    @change="onText"
+  />
+
+  <input
     v-else
     class="cell-input"
     :class="{ invalid }"
@@ -118,6 +129,13 @@ const listStyle = ref({})
 const boolValue = computed(() => (props.modelValue ? 'true' : 'false'))
 const refValue = computed(() => (props.modelValue == null ? '' : String(props.modelValue)))
 const textValue = computed(() => (props.modelValue == null ? '' : String(props.modelValue)))
+/** `pg` может вернуть timestamp/ISO — input[type=date] принимает только YYYY-MM-DD. */
+const dateValue = computed(() => {
+  const raw = props.modelValue
+  if (raw == null || raw === '') return ''
+  const value = String(raw)
+  return /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : value
+})
 const columnHint = computed(() => (props.field.column ? `Поле в БД: ${props.field.column}` : ''))
 
 const filteredOptions = computed(() => {

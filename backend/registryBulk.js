@@ -17,6 +17,7 @@
 
 const { HttpError, withTransaction } = require('./dbTx');
 const { getParam } = require('./settingsParams');
+const { REGISTRIES: OTHER_REGISTRIES } = require('./registryBulkCatalog');
 
 /** За один запрос: строк и полей в строке. Больше — фронт дробит на части. */
 const MAX_ROWS = 500;
@@ -79,15 +80,22 @@ const SYSTEM_FIELDS = [
   { key: 'comment', label: 'Примечание', column: 'comment', type: 'textarea' },
 ];
 
-/** Реестры, подключённые к массовой правке. Новый реестр = одна запись здесь + правило RBAC. */
+/**
+ * Реестры, подключённые к массовой правке. Новый реестр = запись в registryBulkCatalog.js
+ * (или здесь, как пилот) + код права `<entity>:bulkwrite` в каталоге прав.
+ * `readPermission` нужен для правила GET /api/registries/<entity>/fields.
+ */
 const REGISTRIES = {
   system: {
     code: 'system',
     table: 'archrep.ar_systems',
+    readPermission: 'system:read',
     writePermission: 'system:write',
     bulkPermission: 'system:bulkwrite',
+    updatedAt: false,
     fields: SYSTEM_FIELDS,
   },
+  ...OTHER_REGISTRIES,
 };
 
 function registryOf(entity) {
@@ -102,6 +110,7 @@ function publicField(field) {
   const out = { key: field.key, label: field.label, column: field.column, type: field.type };
   if (field.required) out.required = true;
   if (field.maxLengthParam) out.maxLength = Number(getParam(field.maxLengthParam, 32)) || 32;
+  else if (field.maxLength) out.maxLength = field.maxLength;
   if (field.optionsPath) out.optionsPath = field.optionsPath;
   if (field.optionLabel) out.optionLabel = field.optionLabel;
   if (field.optionFilter) out.optionFilter = field.optionFilter;
@@ -140,16 +149,32 @@ function normalizeValue(field, raw) {
     return { error: `«${field.label}»: ожидается Да/Нет` };
   }
   if (field.type === 'ref') {
-    if (raw == null || raw === '') return { value: null };
+    if (raw == null || raw === '') {
+      if (field.required) return { error: `«${field.label}»: обязательное поле` };
+      return { value: null };
+    }
     const n = Number(raw);
     if (!Number.isInteger(n) || n <= 0) return { error: `«${field.label}»: некорректная ссылка` };
     return { value: n };
   }
+  if (field.type === 'date') {
+    if (raw == null || raw === '') {
+      if (field.required) return { error: `«${field.label}»: обязательное поле` };
+      return { value: null };
+    }
+    const value = String(raw).trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value) || Number.isNaN(Date.parse(value))) {
+      return { error: `«${field.label}»: ожидается дата в формате ГГГГ-ММ-ДД` };
+    }
+    return { value };
+  }
   // text / textarea
   if (raw != null && typeof raw !== 'string') return { error: `«${field.label}»: ожидается текст` };
-  const text = String(raw == null ? '' : raw).trim();
+  let text = String(raw == null ? '' : raw).trim();
+  if (field.normalize === 'lowerTrim') text = text.toLowerCase();
   if (field.required && !text) return { error: `«${field.label}»: обязательное поле` };
-  const max = field.maxLengthParam ? (Number(getParam(field.maxLengthParam, 32)) || 32) : 0;
+  if (!text && field.emptyAsNull) return { value: null };
+  const max = field.maxLengthParam ? (Number(getParam(field.maxLengthParam, 32)) || 32) : (field.maxLength || 0);
   if (max && text.length > max) return { error: `«${field.label}»: не длиннее ${max} символов` };
   return { value: text };
 }
@@ -220,10 +245,12 @@ function normalizeUpdates(entity, rawUpdates) {
  * @param {string} table
  * @param {object} patch — колонка → нормализованное значение
  * @param {number} id
+ * @param {{ touchUpdatedAt?: boolean }} [options] — добавить updated_at = current_timestamp
  */
-function updateStatement(table, patch, id) {
+function updateStatement(table, patch, id, { touchUpdatedAt = false } = {}) {
   const columns = Object.keys(patch);
   const sets = columns.map((column, i) => `${column} = $${i + 1}`);
+  if (touchUpdatedAt) sets.push('updated_at = current_timestamp');
   const values = columns.map((column) => patch[column]);
   values.push(id);
   return {
@@ -236,7 +263,12 @@ function updateStatement(table, patch, id) {
 function friendlyError(err) {
   if (!err) return 'Не удалось сохранить запись';
   if (err.code === 'NOT_FOUND') return 'Запись не найдена или удалена';
-  if (err.code === '23505') return 'Код уже используется другой записью';
+  if (err.code === '23502') return 'Не заполнено обязательное поле';
+  if (err.code === '23505') {
+    const constraint = String(err.constraint || '');
+    if (constraint && !/code/i.test(constraint)) return 'Значение уже используется другой записью';
+    return 'Код уже используется другой записью';
+  }
   if (err.code === '23503') return 'Связанная запись не найдена';
   if (err.code === '22P02') return 'Некорректное значение поля';
   return err.message || 'Не удалось сохранить запись';
@@ -284,31 +316,34 @@ async function checkRefs(db, reg, updates) {
  * @returns {Promise<Map<number, string>>}
  */
 async function checkParents(client, reg, updates) {
-  const parentField = reg.fields.find((f) => f.column === 'parent_ar_systems_id');
-  if (!parentField) return new Map();
+  const parent = reg.parent
+    || (reg.fields.some((f) => f.column === 'parent_ar_systems_id')
+      ? { column: 'parent_ar_systems_id', label: 'Родитель' }
+      : null);
+  if (!parent) return new Map();
 
   const errors = new Map();
   for (const u of updates) {
-    if (!('parent_ar_systems_id' in u.patch)) continue;
-    const newParent = u.patch.parent_ar_systems_id;
+    if (!(parent.column in u.patch)) continue;
+    const newParent = u.patch[parent.column];
     if (newParent == null) continue;
     if (newParent === u.id) {
-      errors.set(u.id, '«Родитель»: система не может быть родителем самой себе');
+      errors.set(u.id, `«${parent.label}»: запись не может быть родителем самой себе`);
       continue;
     }
     // Поднимаемся от нового родителя вверх: изменяемая запись не должна встретиться среди предков.
     const r = await client.query(
       `WITH RECURSIVE up AS (
-         SELECT id, parent_ar_systems_id FROM ${reg.table} WHERE id = $1
+         SELECT id, ${parent.column} AS parent_id FROM ${reg.table} WHERE id = $1
          UNION ALL
-         SELECT s.id, s.parent_ar_systems_id
+         SELECT s.id, s.${parent.column} AS parent_id
            FROM ${reg.table} s
-           JOIN up ON s.id = up.parent_ar_systems_id
+           JOIN up ON s.id = up.parent_id
        )
        SELECT 1 FROM up WHERE id = $2 LIMIT 1`,
       [newParent, u.id],
     );
-    if (r.rowCount) errors.set(u.id, '«Родитель»: нельзя выбрать потомка — получится цикл');
+    if (r.rowCount) errors.set(u.id, `«${parent.label}»: нельзя выбрать потомка — получится цикл`);
   }
   return errors;
 }
@@ -353,7 +388,9 @@ async function applyBulkUpdates(pool, entity, rawUpdates) {
       }
       await client.query('SAVEPOINT bulk_row');
       try {
-        const stmt = updateStatement(reg.table, u.patch, u.id);
+        const stmt = updateStatement(reg.table, u.patch, u.id, {
+          touchUpdatedAt: reg.updatedAt !== false,
+        });
         const res = await client.query(stmt.text, stmt.values);
         if (!res.rowCount) {
           const notFound = new Error('Запись не найдена');

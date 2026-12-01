@@ -96,6 +96,55 @@ test('UPDATE собирается только из присланных кол�
   assert.deepEqual(stmt.values, [5, 'A', 42]);
 });
 
+test('каталог всех реестров: уникальные ключи/колонки, у ref есть справочник', () => {
+  const { REGISTRIES } = require('../registryBulk.js');
+  const codes = Object.keys(REGISTRIES);
+  assert.ok(codes.length >= 16, `подключено реестров: ${codes.length}`);
+  for (const code of codes) {
+    const reg = REGISTRIES[code];
+    assert.equal(reg.code, code);
+    assert.match(reg.table, /^archrep\.ar_/);
+    assert.ok(reg.readPermission && reg.writePermission && reg.bulkPermission);
+    const keys = new Set();
+    const columns = new Set();
+    for (const field of reg.fields) {
+      assert.ok(field.key && field.label && field.column, `${code}: поле без key/label/column`);
+      assert.ok(!keys.has(field.key), `${code}: дубль key ${field.key}`);
+      assert.ok(!columns.has(field.column), `${code}: дубль column ${field.column}`);
+      keys.add(field.key);
+      columns.add(field.column);
+      if (field.type === 'ref') {
+        assert.ok(field.refTable, `${code}.${field.key}: нет refTable`);
+        assert.ok(field.optionsPath, `${code}.${field.key}: нет optionsPath`);
+      }
+    }
+  }
+});
+
+test('значения: дата, lowerTrim, emptyAsNull, обязательная ссылка', () => {
+  assert.deepEqual(normalizeValue({ type: 'date', label: 'Дата' }, '2026-12-01'), { value: '2026-12-01' });
+  assert.deepEqual(normalizeValue({ type: 'date', label: 'Дата' }, ''), { value: null });
+  assert.match(normalizeValue({ type: 'date', label: 'Дата' }, '01.12.2026').error, /ГГГГ-ММ-ДД/);
+  assert.deepEqual(
+    normalizeValue({ type: 'text', label: 'Домен', normalize: 'lowerTrim' }, '  EXAMPLE.RU '),
+    { value: 'example.ru' },
+  );
+  assert.deepEqual(normalizeValue({ type: 'text', label: 'Описание', emptyAsNull: true }, '   '), { value: null });
+  assert.match(
+    normalizeValue({ type: 'ref', label: 'Статус', required: true }, '').error,
+    /обязательное/,
+  );
+});
+
+test('UPDATE добавляет updated_at только по флагу реестра', () => {
+  const stmt = updateStatement('archrep.ar_actors', { name: 'A' }, 7, { touchUpdatedAt: true });
+  assert.equal(
+    stmt.text,
+    'UPDATE archrep.ar_actors SET name = $1, updated_at = current_timestamp WHERE id = $2',
+  );
+  assert.deepEqual(stmt.values, ['A', 7]);
+});
+
 test('friendlyError: SQLSTATE → текст для пользователя', () => {
   assert.equal(friendlyError({ code: '23505' }), 'Код уже используется другой записью');
   assert.equal(friendlyError({ code: '23503' }), 'Связанная запись не найдена');
@@ -152,8 +201,20 @@ test('applyBulkUpdates: частичный успех, ошибка строки
 
   const update = pool.calls.find((c) => c.text.startsWith('UPDATE'));
   assert.ok(update, 'UPDATE выполнен');
+  assert.ok(!update.text.includes('updated_at'), 'в ar_systems нет updated_at');
   assert.ok(!update.text.includes('technologies'), 'в SET нет колонок вне patch');
   assert.ok(pool.calls.some((c) => c.text === 'ROLLBACK TO SAVEPOINT bulk_row'), 'ошибка откатывает только строку');
+});
+
+test('applyBulkUpdates: дата, пустой nullable-текст и updated_at для реестра', async () => {
+  const pool = fakePool();
+  const result = await applyBulkUpdates(pool, 'actor', [
+    { id: 4, patch: { name: '  Новый актор ', description: '   ' } },
+  ]);
+  assert.equal(result.applied, 1);
+  assert.deepEqual(result.updated[0].patch, { name: 'Новый актор', description: null });
+  const update = pool.calls.find((c) => c.text.startsWith('UPDATE'));
+  assert.ok(update.text.includes('updated_at = current_timestamp'), 'updated_at добавлен');
 });
 
 test('applyBulkUpdates: несуществующая ссылка — строка в failed, без UPDATE', async () => {

@@ -48,6 +48,23 @@ const ALL_PERMISSIONS = [
   'roles:read', 'roles:assign', 'roles:write',
   'system_admin:restart',
   'ai_architect:use',
+  // Массовая правка реестров (issue #145): отдельные коды на массовую операцию.
+  // В ROLE_PERMISSIONS намеренно не входят — выдаются администратором через UI.
+  'technology:bulkwrite',
+  'actor:bulkwrite',
+  'business_function:bulkwrite',
+  'business_service:bulkwrite',
+  'organization_unit:bulkwrite',
+  'principle:bulkwrite',
+  'adr_principle:bulkwrite',
+  'adr_applied:bulkwrite',
+  'gap:bulkwrite',
+  'domain:bulkwrite',
+  'certificate:bulkwrite',
+  'web_resource:bulkwrite',
+  'integration_flow:bulkwrite',
+  'system_function:bulkwrite',
+  'metamodel_relation:bulkwrite',
 ];
 
 function reExport(prefix) {

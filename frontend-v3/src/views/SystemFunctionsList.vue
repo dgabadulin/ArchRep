@@ -6,6 +6,8 @@
         primary-label="Добавить"
         :primary-to="linkTo('/system-functions/new')"
         :show-primary="canWrite"
+        :show-bulk="canWrite && canBulkWrite"
+        :bulk-active="bulk.editing.value"
         :show-export="canExport"
         :export-disabled="displayRows.length === 0"
         :export-title="displayRows.length === 0 ? 'Нет данных для выгрузки' : ''"
@@ -17,6 +19,7 @@
         @toggle-cols="colPickerOpen = !colPickerOpen"
         @close-cols="colPickerOpen = false"
         @toggle-col="toggleCol"
+        @bulk="bulk.toggleBulk"
       />
     </div>
 
@@ -36,10 +39,21 @@
       </template>
     </TableToolbar>
 
+    <RegistryBulkBar
+      v-if="bulk.editing.value"
+      v-bind="bulk.barProps.value"
+      @update:model-value="bulk.setEditFields"
+      @apply="bulk.applyToSelected($event.fieldKey, $event.value)"
+      @save="bulk.saveBulk"
+      @cancel="bulk.cancelBulk"
+      @exit="bulk.exitBulk"
+    />
+
     <div v-if="loading" class="loading">Загрузка...</div>
     <div v-else-if="error" class="error">{{ error }}</div>
     <RegistryDataTable
       v-else
+      v-bind="bulk.tableProps.value"
       :visible-cols="visibleCols"
       :rows="displayRows"
       :sort-order="sortOrder"
@@ -55,6 +69,9 @@
       :distinct-for-column="distinctForColumn"
       :apply-filter-from-menu="applyFilterFromMenu"
       :cancel-filter-menu="cancelFilterMenu"
+      @cell-change="bulk.setCell"
+      @toggle-row="bulk.setSelected"
+      @toggle-page="bulk.setPageSelected"
     >
       <template #cell="{ row, columnKey }">
         <template v-if="columnKey === 'actions'">
@@ -73,19 +90,22 @@
 </template>
 
 <script setup>
-import { ref, watch, onMounted } from 'vue'
+import { computed, ref, watch, onMounted } from 'vue'
 import { api } from '../api/client'
 import TableToolbar from '../components/TableToolbar.vue'
 import RegistryDataTable from '../components/RegistryDataTable.vue'
+import RegistryBulkBar from '../components/RegistryBulkBar.vue'
 import RegistryPageActions from '../components/RegistryPageActions.vue'
 import { useListSearch } from '../composables/useListSearch'
 import { useRegistryTable } from '../composables/useRegistryTable'
 import { usePermissions } from '../composables/usePermissions'
+import { useRegistryBulkMode } from '../composables/useRegistryBulkMode'
 import { applyRegistryFilters } from '../utils/registryColumnFilters'
 import { vClickOutside } from '../directives/clickOutside'
 
 const { search, linkTo } = useListSearch()
-const { canRead, canWrite, canExport } = usePermissions('system_function')
+const { can, canRead, canWrite, canExport } = usePermissions('system_function')
+const canBulkWrite = computed(() => can('system_function:bulkwrite'))
 
 const columns = applyRegistryFilters([
   { key: 'name', label: 'Функция', defaultVisible: true },
@@ -136,6 +156,13 @@ const {
   rows,
   cellValue,
   defaultSortKey: 'system_name',
+})
+
+const bulk = useRegistryBulkMode({
+  entity: 'system_function',
+  rows: rows,
+  visibleCols,
+  onSaved: load,
 })
 
 async function load() {

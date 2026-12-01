@@ -47,6 +47,12 @@
         <option value="true">Да</option>
       </select>
       <input
+        v-else-if="applyField && applyField.type === 'date'"
+        v-model="applyValue"
+        class="bar-input"
+        type="date"
+      />
+      <input
         v-else-if="applyField"
         v-model="applyValue"
         class="bar-input"
@@ -129,6 +135,7 @@ watch(applyKey, () => { applyValue.value = '' })
 function kindLabel(field) {
   if (field.type === 'ref') return 'список'
   if (field.type === 'bool') return 'Да/Нет'
+  if (field.type === 'date') return 'дата'
   if (field.type === 'textarea') return 'текст'
   return 'текст'
 }

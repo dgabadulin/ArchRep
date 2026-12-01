@@ -233,7 +233,7 @@ export function useRegistryBulkEdit({ entity = 'system', rows, onSaved } = {}) {
       return { applied: 0, failed: [] }
     }
     try {
-      const res = await api.bulkUpdateSystems(updates)
+      const res = await api.bulkUpdateRegistry(entity, updates)
       const failed = Array.isArray(res.failed) ? res.failed : []
       const failedIds = new Set(failed.map((item) => Number(item.id)))
       const nextDrafts = { ...drafts.value }

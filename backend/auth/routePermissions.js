@@ -23,6 +23,35 @@ const PUBLIC_PATHS = new Set([
   '/api/auth/oidc/callback',
 ]);
 
+/**
+ * Реестры массовой правки (issue #145): точные правила на каждый entity.
+ * Generic-маршрут `/api/registries/:entity/...` проверяется этими правилами; fallback ниже
+ * нужен только для `check:routes` (шаблон `:entity`) и не ослабляет известные реестры —
+ * для них первым срабатывает точное правило.
+ */
+const { REGISTRIES: BULK_REGISTRIES } = require('../registryBulk');
+
+function registryFieldsRule(reg) {
+  return {
+    methods: ['GET'],
+    pattern: new RegExp(`^/api/registries/${reg.code}/fields$`),
+    permissions: [reg.readPermission],
+  };
+}
+
+function registryBulkRule(reg) {
+  return {
+    methods: ['PATCH'],
+    pattern: new RegExp(`^/api/registries/${reg.code}/bulk$`),
+    permissions: [reg.writePermission, reg.bulkPermission],
+  };
+}
+
+const REGISTRY_BULK_RULES = Object.values(BULK_REGISTRIES).flatMap((reg) => [
+  registryFieldsRule(reg),
+  registryBulkRule(reg),
+]);
+
 function re(prefix) {
   const esc = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return new RegExp(`^${esc}(?:/|$)`);
@@ -161,6 +190,19 @@ const RULES = [
   { methods: ['PATCH'], pattern: /^\/api\/ar-systems\/bulk$/, permissions: ['system:write', 'system:bulkwrite'] },
   // Метаданные полей для редакторов массовой правки: достаточно чтения карточки ИС.
   { methods: ['GET'], pattern: /^\/api\/registries\/system\/fields$/, permissions: ['system:read'] },
+  // Массовая правка остальных реестров (issue #145): точное право на каждый entity.
+  ...REGISTRY_BULK_RULES,
+  // Fallback только для шаблона `:entity` в check:routes; реальные пути ловит точное правило.
+  {
+    methods: ['GET'],
+    pattern: /^\/api\/registries\/[^/]+\/fields$/,
+    anyOf: Object.values(BULK_REGISTRIES).map((reg) => reg.readPermission),
+  },
+  {
+    methods: ['PATCH'],
+    pattern: /^\/api\/registries\/[^/]+\/bulk$/,
+    anyOf: Object.values(BULK_REGISTRIES).map((reg) => reg.bulkPermission),
+  },
   ...crud('/api/ar-systems', 'system'),
   { methods: ['POST'], pattern: re('/api/add-ar-systems'), permissions: ['system:write'] },
   { methods: ['GET', 'PUT'], pattern: re('/api/update-ar-systems'), permissions: ['system:write'] },

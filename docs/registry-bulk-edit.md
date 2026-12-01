@@ -1,9 +1,12 @@
 # Массовая правка реестров: инлайн-режим в гриде (вариант A)
 
-**Статус:** пилот «Каталог ИС» реализован (2026-11-30). Остальные реестры — по мере подключения каталога.
-**Экран пилота:** `/systems` (`frontend-v3/src/views/SystemsList.vue`).
-**API:** `GET /api/registries/system/fields`, `PATCH /api/ar-systems/bulk`.
-**Права:** `system:write` + `system:bulkwrite`.
+**Статус:** реализовано для всех доменных реестров (issue #145, 2026-12-01); пилот «Каталог ИС» — 2026-11-30.
+**Экраны:** все list-view (`/systems`, `/technologies`, `/actors`, `/business-functions`, `/business-services`,
+`/organization-units`, `/principles`, `/decisions/principle`, `/decisions/applied`, `/architecture-debt`,
+`/domains`, `/certificates`, `/web-resources`, `/integrations`, `/system-functions`, `/metamodel-relations`).
+**API:** `GET /api/registries/<entity>/fields`, `PATCH /api/registries/<entity>/bulk`
+(для Каталога ИС сохранён совместимый `PATCH /api/ar-systems/bulk`).
+**Права:** `<entity>:write` + `<entity>:bulkwrite`; метаданные — `<entity>:read`.
 **Макет (не в git):** `temp/mockup-registry-bulk-edit.html`.
 
 ---
@@ -24,9 +27,8 @@
 Не входит (этап 2+):
 
 - массовое присвоение значения **по фильтру без выбора строк** (вариант B);
-- M:N-поля (`interface_types`) и связи «технологии» — отдельные редакторы;
-- журнал операций/аудит и откат «одной кнопкой»;
-- остальные реестры (партнёры, домены, ОУ, …) — после расширения каталога.
+- M:N-поля (`interface_types`) и связи «технологии» — отдельные редакторы (в т.ч. тип интерфейса ИС);
+- журнал операций/аудит и откат «одной кнопкой».
 
 ---
 
@@ -34,11 +36,11 @@
 
 1. Иконка «Видимые колонки» — пользователь оставляет только нужные колонки.
 2. Поиск и фильтры по колонкам — как раньше (клиентские, по загруженному набору).
-3. Иконка **«Массовые изменения»** (карандаш, с tooltip; видна при `system:write` + `system:bulkwrite`).
+3. Иконка **«Массовые изменения»** (карандаш, с tooltip; видна при `<entity>:write` + `<entity>:bulkwrite`).
 4. Панель режима:
    - «Поля для правки» — чекбоксы **видимых** редактируемых колонок (пересечение с каталогом);
    - счётчики: изменено записей/ячеек, «вне среза», выбрано;
-   - «Применить к выбранным»: поле + значение (select для списочных, Да/Нет, текст);
+   - «Применить к выбранным»: поле + значение (select для списочных, Да/Нет, дата, текст);
    - «Сохранить (N)», «Отменить правки», «Выйти из режима».
 5. Ячейки:
    - списочные — `<select>` (короткие справочники) или комбобокс с фильтром (сотрудники, партнёры, ОУ, системы);
@@ -56,25 +58,26 @@
 
 | Что | Право |
 |---|---|
-| Вход в режим и `PATCH /api/ar-systems/bulk` | `system:write` **и** `system:bulkwrite` |
-| `GET /api/registries/system/fields` (метаданные) | `system:read` |
-| Справочники для списков | существующие lookup-эндпоинты (`system:read` / `partner:read` / `employee:read` / `organization_unit:read`) |
+| Вход в режим и `PATCH /api/registries/<entity>/bulk` | `<entity>:write` **и** `<entity>:bulkwrite` |
+| `GET /api/registries/<entity>/fields` (метаданные) | `<entity>:read` |
+| Справочники для списков | существующие lookup-эндпоинты; для каждого поля подобран путь, доступный с правом чтения реестра (см. `registryBulkCatalog.js`) |
 
-`system:bulkwrite` — отдельное право на массовую операцию. В `ALL_PERMISSIONS` оно есть как **код**
-(иначе не появится в справочнике прав, не сработает open mode и `check:routes` не пропустит правило),
-но **в матрицу ролей по умолчанию не входит**: состав ролей ведётся в БД и редактируется через UI
+`<entity>:bulkwrite` — отдельное право на массовую операцию. Коды есть в `ALL_PERMISSIONS`
+(иначе не появятся в справочнике прав, не сработает open mode и `check:routes` не пропустит правило),
+но **в матрицу ролей по умолчанию не входят**: состав ролей ведётся в БД и редактируется через UI
 (`Настройки → Администрирование → Роли`, право `roles:write`). Поэтому снятие права в UI не отменяется
-следующим стартом API. `SYSTEM_ADMIN` получает право автоматически — bootstrap всегда пересобирает
+следующим стартом API. `SYSTEM_ADMIN` получает все права автоматически — bootstrap пересобирает
 эту роль из полного каталога. На новом стенде право выдаётся администратором после перезапуска API.
 
-Правила маршрутов стоят **до** `crud('/api/ar-systems', 'system')`: `resolveRequiredPermissions`
-возвращает первое совпадение, иначе `PATCH .../bulk` прошёл бы по общему правилу `system:write`.
+Правила маршрутов генерируются из `REGISTRIES` (точное правило на каждый entity) и стоят **до**
+общих `crud('/api/...')`: `resolveRequiredPermissions` возвращает первое совпадение, иначе
+`PATCH .../bulk` прошёл бы по общему правилу `<entity>:write`.
 
 ---
 
 ## 4. Каталог полей
 
-`GET /api/registries/system/fields` → метаданные (без данных справочников):
+`GET /api/registries/<entity>/fields` → метаданные (без данных справочников):
 
 ```json
 {
@@ -112,12 +115,37 @@
 | `interface_types` | M:N | **не редактируется** (этап 2) |
 | `technologies` | текст + таблица связи | не редактируется |
 
+Подключённые реестры (`entity` = код в URL и префикс прав):
+
+| `entity` | Таблица | Где массовая правка |
+|---|---|---|
+| `system` | `ar_systems` | `/systems` (пилот) |
+| `technology` | `ar_technologies` | `/technologies` |
+| `actor` | `ar_actors` | `/actors` |
+| `business_function` | `ar_business_functions` | `/business-functions` |
+| `business_service` | `ar_business_services` | `/business-services` |
+| `organization_unit` | `ar_organization_units` | `/organization-units` |
+| `principle` | `ar_principles` | `/principles` |
+| `adr_principle` | `ar_adrs_principle` | `/decisions/principle` |
+| `adr_applied` | `ar_adrs_applied` | `/decisions/applied` |
+| `gap` | `ar_gaps` | `/architecture-debt` |
+| `domain` | `ar_domains` | `/domains` |
+| `certificate` | `ar_certificates` | `/certificates` |
+| `web_resource` | `ar_web_resources` | `/web-resources` |
+| `integration_flow` | `ar_integration_flows` | `/integrations` |
+| `system_function` | `ar_system_functions` | `/system-functions` |
+| `metamodel_relation` | `ar_metamodel_relations` | `/metamodel-relations` — только `name` и `description`; тип связи и концы ребра меняются в карточке |
+
+Не подключены: `infrastructure` (каталог только для чтения), справочники и пользователи/роли
+(у них нет списочного реестра с массовой правкой). Коды (`code`) в каталог не входят, кроме
+`system.code`: в остальных реестрах они генерируются или служат стабильным идентификатором.
+
 ---
 
 ## 5. Контракт PATCH
 
 ```http
-PATCH /api/ar-systems/bulk
+PATCH /api/registries/system/bulk
 Content-Type: application/json
 
 { "updates": [
@@ -125,6 +153,9 @@ Content-Type: application/json
   { "id": 1005, "patch": { "ar_system_hosting_types_id": 3 } }
 ] }
 ```
+
+`entity` может быть любым из таблицы §4; тело и ответ одинаковы. Для Каталога ИС по-прежнему
+работает `PATCH /api/ar-systems/bulk` (совместимость).
 
 Ответ `200` даже при частичном успехе:
 
@@ -144,14 +175,15 @@ Content-Type: application/json
 
 | Слой | Файл |
 |---|---|
-| Каталог + валидация + apply | `backend/registryBulk.js` |
-| Маршруты | `backend/index.js` (`GET /api/registries/system/fields`, `PATCH /api/ar-systems/bulk`) |
+| Каталог + валидация + apply | `backend/registryBulk.js`, `backend/registryBulkCatalog.js` |
+| Маршруты | `backend/index.js` (`GET /api/registries/:entity/fields`, `PATCH /api/registries/:entity/bulk`; совместимые маршруты Каталога ИС) |
 | Права и правила | `backend/auth/permissionsCatalog.js`, `backend/auth/routePermissions.js` |
 | Редактор ячейки | `frontend-v3/src/components/EditableCell.vue` |
 | Черновик | `frontend-v3/src/composables/useRegistryBulkEdit.js` |
+| Обвязка режима (счётчики, guard) | `frontend-v3/src/composables/useRegistryBulkMode.js` |
 | Панель режима | `frontend-v3/src/components/RegistryBulkBar.vue` |
 | Таблица | `frontend-v3/src/components/RegistryDataTable.vue` (пропсы `editing`, `fieldMeta`, `draft`, `rowErrors`, `selectedIds`) |
-| Экран пилота | `frontend-v3/src/views/SystemsList.vue` |
+| Экраны | `frontend-v3/src/views/*List.vue`, `Principles.vue`, `Technologies.vue`, `SystemsList.vue` |
 | Тесты | `backend/__tests__/registryBulk.test.js` |
 
 Транзакция: один `BEGIN`, `SAVEPOINT` на строку (`ROLLBACK TO SAVEPOINT` — только ошибочная строка).
@@ -160,9 +192,10 @@ Content-Type: application/json
 
 ### Конкурентность
 
-`ar_systems` не имеет `updated_at`, поэтому оптимистической блокировки нет: пишутся только
-изменённые колонки, после сохранения список перечитывается. Если два пользователя правят одну
-ячейку — победит последний; поле «версия строки» — отдельная задача (dual-миграция).
+`ar_systems`, `ar_principles`, `ar_technologies` не имеют `updated_at`, поэтому оптимистической
+блокировки там нет. В остальных реестрах `UPDATE` дополнительно ставит `updated_at = current_timestamp`.
+Пишутся только изменённые колонки, после сохранения список перечитывается. Если два пользователя
+правят одну ячейку — победит последний; поле «версия строки» — отдельная задача (dual-миграция).
 
 ---
 
@@ -172,18 +205,19 @@ Content-Type: application/json
 - `npm run check:routes` — правила покрывают новые маршруты.
 - `npm run check:sfc` — нет «висячих» `/**`.
 - `npm run build:v3` — сборка фронта.
-- Ручная проверка (Демо ИСАР): режим без `system:bulkwrite` недоступен; правка 2–3 полей на
-  разных страницах сохраняется одним запросом; пустой код — ошибка строки; удалённый FK — ошибка
-  строки; смена фильтра с черновиком не теряет правки.
+- Ручная проверка (Демо ИСАР): режим без `<entity>:bulkwrite` недоступен; правка 2–3 полей на
+  разных страницах сохраняется одним запросом; пустое обязательное — ошибка строки; удалённый FK —
+  ошибка строки; смена фильтра с черновиком не теряет правки; даты вводятся через `type="date"`.
 
 ---
 
 ## 8. Что дальше
 
-1. Подключить остальные реестры: запись в `REGISTRIES` + правило `<entity>:bulkwrite` (одна строка
-   в каталоге прав) + проброс пропсов в соответствующей вьюхе.
+1. Новый реестр: запись в `registryBulkCatalog.js` (таблица, права, поля) + проброс `useRegistryBulkMode`
+   во вьюхе (или одна запись в `REGISTRIES`, если поля остаются в `registryBulk.js`).
 2. M:N-редактор для «Тип интерфейса» (replace/add/remove) — отдельный контракт.
 3. Вариант B («присвоить значение по фильтру») на том же `PATCH`, если понадобится.
-4. `updated_at` + версия строки для конфликтов (dual-миграция, §8 `.clinerules`).
+4. `updated_at` + версия строки для конфликтов в `ar_systems`/`ar_principles`/`ar_technologies`
+   (dual-миграция, §8 `.clinerules`).
 
 

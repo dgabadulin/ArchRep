@@ -99,6 +99,10 @@ export const api = {
   /** Массовая правка (docs/registry-bulk-edit.md): каталог полей и частичное обновление. */
   getRegistryFields: (entity) => request(`/api/registries/${entity}/fields`),
   getLookup: (path) => request(path),
+  bulkUpdateRegistry: (entity, updates) => request(`/api/registries/${entity}/bulk`, {
+    method: 'PATCH',
+    body: JSON.stringify({ updates }),
+  }),
   bulkUpdateSystems: (updates) => request('/api/ar-systems/bulk', { method: 'PATCH', body: JSON.stringify({ updates }) }),
 
   getSystem: (id) => request(`/api/ar-systems/${id}`),

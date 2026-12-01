@@ -610,6 +610,27 @@ app.patch('/api/ar-systems/bulk', async (req, res) => {
   }
 });
 
+/**
+ * Массовая правка остальных реестров (issue #145): единый контракт для всех entity.
+ * Каталог полей и whitelist — registryBulkCatalog.js / registryBulk.js.
+ */
+app.get('/api/registries/:entity/fields', (req, res) => {
+  try {
+    res.json(getRegistryFields(req.params.entity));
+  } catch (err) {
+    res.status(err.statusCode || 500).json({ error: err.message });
+  }
+});
+
+app.patch('/api/registries/:entity/bulk', async (req, res) => {
+  try {
+    const result = await applyBulkUpdates(pool, req.params.entity, (req.body || {}).updates);
+    res.json(result);
+  } catch (err) {
+    sendTransactionError(res, err, 'Не удалось сохранить изменения');
+  }
+});
+
 app.post('/api/add-ar-systems', async (req, res) => {
   try {
     const b = req.body || {};

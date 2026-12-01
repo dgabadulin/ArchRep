@@ -28,6 +28,8 @@
 | — (драфт: `github-issue-drafts/dev-changes-audit.md`) | Аудит изменений: журнал кто/когда/что изменил (реестры, ADR, статусы) | [#77](https://github.com/dgabadulin/ArchRep/issues/77) |
 | `ai-architect.md` | ИИ-архитектор: встроенный ИИ-агент (панель, агентный цикл, открытие форм) | [#78](https://github.com/dgabadulin/ArchRep/issues/78) |
 | `form-save-mechanism.md` | Единый механизм сохранения экранных форм: «Сохранить» / «Сохранить и закрыть», dirty-guard | [#111](https://github.com/dgabadulin/ArchRep/issues/111) |
+| `registry-bulk-edit.md` | Массовая правка реестров: инлайн-режим, каталог полей, `bulkwrite`, все list-view | [#145](https://github.com/dgabadulin/ArchRep/issues/145) |
+| `technology-matrix-spec.md` | Матрица технологий системы: уровни × технологические области, ИБ-тег, копирование модулей | [#146](https://github.com/dgabadulin/ArchRep/issues/146) |
 
 **Закрытые (справочно):** страница **Настройки → Сервисные операции** и перенос пересборки потоков — [#39](https://github.com/dgabadulin/ArchRep/issues/39) (закрыт).
 
