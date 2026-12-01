@@ -85,7 +85,8 @@ async function entityHistory(pool, entityType, entityId, limit = 50) {
             request_id, transaction_id, entity_type, entity_id, entity_key, entity_code,
             action, source, before, after, changed_fields, context, restorable
        FROM archrep.ar_change_log
-      WHERE entity_type = $1 AND entity_id = $2
+      WHERE (entity_type = $1 OR entity_type = 'archrep.' || $1)
+        AND (entity_id = $2 OR entity_key->>'id' = $2::text)
       ORDER BY changed_at DESC, id DESC
       LIMIT $3`,
     [String(entityType), id, normLimit(limit, 50)],

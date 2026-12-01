@@ -25,7 +25,7 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { api } from '../api/client'
 import { authStore } from '../auth/authStore'
 
@@ -77,8 +77,12 @@ async function load() {
   }
 }
 
-watch(() => [props.entityType, props.entityId, props.limit], load)
-onMounted(load)
+// authStore загружается асинхронно: canRead может стать true уже после mounted.
+watch(
+  () => [props.entityType, props.entityId, props.limit, canRead.value],
+  () => { load() },
+  { immediate: true },
+)
 </script>
 
 <style scoped>
