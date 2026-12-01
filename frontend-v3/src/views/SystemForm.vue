@@ -313,7 +313,7 @@
       <AuditHistoryPanel
         v-if="isEdit"
         entity-type="ar_systems"
-        :entity-id="systemId"
+        :entity-id="id"
         :limit="50"
       />
     </div>
