@@ -100,7 +100,7 @@
  * списка. Для длинных справочников (`field.search`) — комбобокс с фильтром по подстроке,
  * для коротких — нативный `<select>`.
  */
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
 const props = defineProps({
   /** Описание поля из каталога: `GET /api/registries/<entity>/fields`. */
@@ -124,6 +124,50 @@ const open = ref(false)
 const query = ref('')
 /** Позиция списка: fixed, иначе `.table-wrap` с overflow обрезает выпадающий список. */
 const listStyle = ref({})
+
+let viewportListening = false
+
+/** Пересчитать fixed-позицию по текущему положению input (F5 не нужен, но scroll/resize — да). */
+function updateListPosition() {
+  const rect = inputEl.value ? inputEl.value.getBoundingClientRect() : null
+  if (!rect) return
+  listStyle.value = {
+    position: 'fixed',
+    top: `${Math.round(rect.bottom + 4)}px`,
+    left: `${Math.round(rect.left)}px`,
+    width: `${Math.round(rect.width)}px`,
+  }
+}
+
+function onViewportChange() {
+  if (open.value) updateListPosition()
+}
+
+function attachViewportListeners() {
+  if (viewportListening || typeof window === 'undefined') return
+  // capture=true: ловим scroll не только window, но и `.table-wrap`/других контейнеров.
+  window.addEventListener('scroll', onViewportChange, true)
+  window.addEventListener('resize', onViewportChange)
+  viewportListening = true
+}
+
+function detachViewportListeners() {
+  if (!viewportListening || typeof window === 'undefined') return
+  window.removeEventListener('scroll', onViewportChange, true)
+  window.removeEventListener('resize', onViewportChange)
+  viewportListening = false
+}
+
+watch(open, (isOpen) => {
+  if (isOpen) {
+    updateListPosition()
+    attachViewportListeners()
+  } else {
+    detachViewportListeners()
+  }
+})
+
+onBeforeUnmount(detachViewportListeners)
 
 /** В БД `external_system` — boolean NOT NULL, поэтому пустого состояния нет. */
 const boolValue = computed(() => (props.modelValue ? 'true' : 'false'))
@@ -162,15 +206,7 @@ function onText(event) {
 function onFocus() {
   open.value = true
   query.value = ''
-  const rect = inputEl.value ? inputEl.value.getBoundingClientRect() : null
-  if (rect) {
-    listStyle.value = {
-      position: 'fixed',
-      top: `${Math.round(rect.bottom + 4)}px`,
-      left: `${Math.round(rect.left)}px`,
-      width: `${Math.round(rect.width)}px`,
-    }
-  }
+  updateListPosition()
 }
 
 function onComboboxInput(event) {

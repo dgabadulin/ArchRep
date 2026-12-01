@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 import { api } from '../api/client'
 
 /**
@@ -44,6 +44,21 @@ export function useRegistryBulkEdit({ entity = 'system', rows, onSaved } = {}) {
     Object.values(drafts.value).reduce((n, patch) => n + Object.keys(patch).length, 0),
   )
   const isDirty = computed(() => dirtyRows.value > 0)
+
+  /**
+   * F5 / закрытие вкладки: браузер показывает свой диалог, если черновик не сохранён.
+   * Внутри приложения переходы закрывает useUnsavedGuard на конкретной странице.
+   */
+  function handleBeforeUnload(event) {
+    if (!isDirty.value || saving.value) return
+    event.preventDefault()
+    event.returnValue = 'Есть несохранённые изменения'
+  }
+
+  if (typeof window !== 'undefined') {
+    window.addEventListener('beforeunload', handleBeforeUnload)
+    onBeforeUnmount(() => window.removeEventListener('beforeunload', handleBeforeUnload))
+  }
 
   async function ensureCatalog() {
     if (catalogLoaded) return

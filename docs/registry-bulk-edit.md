@@ -44,11 +44,13 @@
    - «Сохранить (N)», «Отменить правки», «Выйти из режима».
 5. Ячейки:
    - списочные — `<select>` (короткие справочники) или комбобокс с фильтром (сотрудники, партнёры, ОУ, системы);
+     список комбобокса позиционируется fixed и пересчитывается при scroll/resize, поэтому не отрывается от ячейки;
    - `external_system` — Да/Нет; текст — input, длинный текст — textarea;
    - в `title` ячейки видно, какая колонка БД уйдёт в PATCH (`ar_system_statuses_id`).
 6. Строки с черновиком подсвечены; строки с ошибкой — красным + текст причины под строкой.
 7. Смена поиска/фильтра при непустом черновике: правки **не теряются**, панель показывает «вне среза: K».
-8. Уход со страницы с черновиком — стандартный guard (`useUnsavedGuard`): сохранить или уйти.
+8. Уход со страницы с черновиком — стандартный guard (`useUnsavedGuard`): сохранить или уйти;
+   F5/закрытие вкладки перехватывает `beforeunload`, пока черновик не сохранён.
 
 Пользователь всегда видит **названия**; в API уходит `id` колонки БД.
 
@@ -179,8 +181,8 @@ Content-Type: application/json
 | Маршруты | `backend/index.js` (`GET /api/registries/:entity/fields`, `PATCH /api/registries/:entity/bulk`; совместимые маршруты Каталога ИС) |
 | Права и правила | `backend/auth/permissionsCatalog.js`, `backend/auth/routePermissions.js` |
 | Редактор ячейки | `frontend-v3/src/components/EditableCell.vue` |
-| Черновик | `frontend-v3/src/composables/useRegistryBulkEdit.js` |
-| Обвязка режима (счётчики, guard) | `frontend-v3/src/composables/useRegistryBulkMode.js` |
+| Черновик и browser-guard (`beforeunload`) | `frontend-v3/src/composables/useRegistryBulkEdit.js` |
+| Обвязка режима (счётчики, route-guard) | `frontend-v3/src/composables/useRegistryBulkMode.js` |
 | Панель режима | `frontend-v3/src/components/RegistryBulkBar.vue` |
 | Таблица | `frontend-v3/src/components/RegistryDataTable.vue` (пропсы `editing`, `fieldMeta`, `draft`, `rowErrors`, `selectedIds`) |
 | Экраны | `frontend-v3/src/views/*List.vue`, `Principles.vue`, `Technologies.vue`, `SystemsList.vue` |
@@ -207,7 +209,9 @@ Content-Type: application/json
 - `npm run build:v3` — сборка фронта.
 - Ручная проверка (Демо ИСАР): режим без `<entity>:bulkwrite` недоступен; правка 2–3 полей на
   разных страницах сохраняется одним запросом; пустое обязательное — ошибка строки; удалённый FK —
-  ошибка строки; смена фильтра с черновиком не теряет правки; даты вводятся через `type="date"`.
+  ошибка строки; смена фильтра с черновиком не теряет правки; даты вводятся через `type="date"`;
+  F5 с непустым черновиком показывает предупреждение браузера; длинный справочник не отрывается
+  от ячейки при прокрутке.
 
 ---
 
