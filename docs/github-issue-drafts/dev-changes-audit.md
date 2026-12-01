@@ -95,6 +95,7 @@ GitHub: https://github.com/dgabadulin/ArchRep/issues/77
 ## Реализация (issue #77)
 
 - [x] Dual-миграция `20261201120000_change_log.sql` + `.js`: `ar_change_log`, `set_audit_context`, `audit_row`, триггеры на всех таблицах `archrep`.
+- [x] Repair-миграция `20261201130000_audit_row_srf_fix.sql` + `.js`: убран set-returning function из `WHERE` (`jsonb_object_keys`).
 - [x] BFF-контекст: `backend/audit/context.js`, `installAuditedPool`, `withTransaction`, импорт, job runner, bootstrap.
 - [x] API: `GET /api/audit`, `/api/audit/meta`, `/api/audit/entity/:type/:id`, `/api/audit/:id`, экспорт.
 - [x] RBAC: `audit:read`, `audit:export`; экран «Администрирование → Аудит изменений».

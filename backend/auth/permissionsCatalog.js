@@ -133,6 +133,7 @@ const ARCHITECT = [
 
 const REPOSITORY_ADMIN = [
   ...ARCHITECT,
+  'audit:read', 'audit:export',
   'references:write',
   'metamodel_catalog:write',
   'settings_parameters:read', 'settings_parameters:write',

@@ -239,7 +239,7 @@ Effective permissions = объединение permissions всех назнач
 |------------|--------|
 | `system:read` / `write` / `delete` / `export` | Каталог ИС и модулей |
 | `system:bulkwrite` | Массовая правка Каталога ИС (инлайн-режим в реестре; вместе с `system:write`); роли выдаётся администратором через UI (`roles:write`) |
-| `audit:read` / `audit:export` | Аудит изменений (issue #77): чтение и экспорт журнала; по умолчанию только `SYSTEM_ADMIN` |
+| `audit:read` / `audit:export` | Аудит изменений (issue #77): чтение и экспорт журнала; по умолчанию `SYSTEM_ADMIN` и `REPOSITORY_ADMIN` |
 | `<entity>:bulkwrite` | Массовая правка остальных реестров (`technology`, `actor`, `business_function`, `business_service`, `organization_unit`, `principle`, `adr_principle`, `adr_applied`, `gap`, `domain`, `certificate`, `web_resource`, `integration_flow`, `system_function`, `metamodel_relation`); вместе с `<entity>:write`, роли выдаются администратором |
 | `system_function:read` / `write` / `delete` / `export` | Функции ИС (реестр #76) |
 | `integration_flow:read` / `write` / `delete` / `export` | Реестр интеграций |
@@ -320,7 +320,7 @@ Effective permissions = объединение permissions всех назнач
 | **Application** |
 | `system:*` | R,E | R,W,D,E | R,W,D,E | R,W,D,E |
 | `system:bulkwrite` | — | — | — | X |
-| `audit:read` / `audit:export` | — | — | — | R,E |
+| `audit:read` / `audit:export` | — | — | R,E | R,E |
 | `<entity>:bulkwrite` (все остальные реестры) | — | — | — | X |
 | `system_function:*` | R,E | R,W,D,E | R,W,D,E | R,W,D,E |
 | `integration_flow:*` | R,E | R,W,D,E | R,W,D,E | R,W,D,E |
