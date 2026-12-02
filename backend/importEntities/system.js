@@ -207,6 +207,9 @@ async function create(db, ctx, f, refs) {
     pgId(ids.it_lead_employee_id),
     pgId(ids.business_lead_employee_id),
     pgId(ids.owner_ar_organization_units_id),
+    // Функциональная вертикаль (ar_system_owners_id) в плоский импорт не входит — не затираем:
+    // при создании её ещё нет, при обновлении значение сохраняется из existing (см. update()).
+    null,
   ]);
   // Типы интерфейса (issue #129): связь M:N — отдельная таблица, синхронизируем после вставки шапки.
   const systemId = inserted.rows[0] && inserted.rows[0].id;
@@ -234,6 +237,7 @@ async function update(db, ctx, existing, f, refs) {
     it_lead_employee_id: existing.it_lead_employee_id,
     business_lead_employee_id: existing.business_lead_employee_id,
     owner_ar_organization_units_id: existing.owner_ar_organization_units_id,
+    ar_system_owners_id: existing.ar_system_owners_id,
   };
   if (f.code) merged.code = f.code.trim();
   if (f.name) merged.name = f.name;
@@ -259,6 +263,7 @@ async function update(db, ctx, existing, f, refs) {
     pgId(merged.it_lead_employee_id),
     pgId(merged.business_lead_employee_id),
     pgId(merged.owner_ar_organization_units_id),
+    pgId(merged.ar_system_owners_id),
     existing.id,
   ]);
   // Типы интерфейса (issue #129): пустая ячейка = не менять (как у остальных справочников).

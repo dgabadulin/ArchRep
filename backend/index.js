@@ -545,6 +545,7 @@ app.put('/api/update-ar-systems/:id', async (req, res) => {
     it_lead_employee_id,
     business_lead_employee_id,
     owner_ar_organization_units_id,
+    ar_system_owners_id,
     interface_type_ids,
   } = b;
   if (!code || !name) {
@@ -570,6 +571,7 @@ app.put('/api/update-ar-systems/:id', async (req, res) => {
         pgParam(it_lead_employee_id),
         pgParam(business_lead_employee_id),
         pgParam(owner_ar_organization_units_id),
+        pgParam(ar_system_owners_id),
         id,
       ]);
       if (result.rowCount === 0) throw new HttpError(404, 'System not found');
@@ -658,6 +660,7 @@ app.post('/api/add-ar-systems', async (req, res) => {
       it_lead_employee_id,
       business_lead_employee_id,
       owner_ar_organization_units_id,
+      ar_system_owners_id,
       interface_type_ids,
     } = b;
     if (!code || !name) {
@@ -682,6 +685,7 @@ app.post('/api/add-ar-systems', async (req, res) => {
         pgParam(it_lead_employee_id),
         pgParam(business_lead_employee_id),
         pgParam(owner_ar_organization_units_id),
+        pgParam(ar_system_owners_id),
       ]);
       const newId = result.rows[0].id;
       const ids = normalizeInterfaceTypeIds(interface_type_ids);
@@ -1710,6 +1714,8 @@ async function createSystemFromNew(client, s) {
     s.comment || null,
     s.it_lead_employee_id || null,
     s.business_lead_employee_id || null,
+    s.owner_ar_organization_units_id || null,
+    s.ar_system_owners_id || null,
   ]);
   return r.rows[0].id;
 }

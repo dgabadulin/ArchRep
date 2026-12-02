@@ -209,8 +209,9 @@ module.exports = {
       comment = $13,
       it_lead_employee_id = NULLIF($14, '')::BIGINT,
       business_lead_employee_id = NULLIF($15, '')::BIGINT,
-      owner_ar_organization_units_id = NULLIF($16, '')::BIGINT
-    WHERE id = $17
+      owner_ar_organization_units_id = NULLIF($16, '')::BIGINT,
+      ar_system_owners_id = NULLIF($17, '')::BIGINT
+    WHERE id = $18
     RETURNING *
   `,
   systems_insert:`
@@ -230,7 +231,8 @@ module.exports = {
     comment,
     it_lead_employee_id,
     business_lead_employee_id,
-    owner_ar_organization_units_id
+    owner_ar_organization_units_id,
+    ar_system_owners_id
   ) VALUES (
     $1, $2, $3, NULLIF($4, '')::BIGINT, NULLIF($5, '')::BIGINT,
     NULLIF($6, '')::BIGINT, NULLIF($7, '')::BIGINT, NULLIF($8, '')::BIGINT,
@@ -239,7 +241,8 @@ module.exports = {
     $13,
     NULLIF($14, '')::BIGINT,
     NULLIF($15, '')::BIGINT,
-    NULLIF($16, '')::BIGINT
+    NULLIF($16, '')::BIGINT,
+    NULLIF($17, '')::BIGINT
   )
   RETURNING id
 `,
