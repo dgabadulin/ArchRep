@@ -12,6 +12,23 @@
 («Что сделать администратору», пояснения). Ручная правка `CHANGELOG.md` — только в релизном PR по запросу
 владельца (после последнего прогона Release Please и сразу мерж).
 
+## [4.8.0](https://github.com/dgabadulin/ArchRep/compare/v4.7.0...v4.8.0) (2026-12-03)
+
+
+### Новое
+
+* **audit:** добавлен журнал изменений всех сущностей ([#77](https://github.com/dgabadulin/ArchRep/issues/77)) ([f8d171e](https://github.com/dgabadulin/ArchRep/commit/f8d171ee999d493bf3449d8055882c491ae61417))
+* **system:** добавлена вкладка «Непрерывность» и справочник критичности ИС ([#156](https://github.com/dgabadulin/ArchRep/issues/156)) ([f3fb88e](https://github.com/dgabadulin/ArchRep/commit/f3fb88e4cd1827e78719ee64d6f61dabed736734))
+
+
+### Исправлено
+
+* **audit:** исправлен set-returning function в audit_row и доступ к журналу ([#77](https://github.com/dgabadulin/ArchRep/issues/77)) ([ec4ade6](https://github.com/dgabadulin/ArchRep/commit/ec4ade61b4b81caf84b4ad0c9a6be6de36c73fad))
+* **audit:** исправлено отображение истории изменений в карточке ИС ([f3e06dc](https://github.com/dgabadulin/ArchRep/commit/f3e06dc8099abd4ec1e9f75e6c59d8ff20f304d7))
+* **audit:** история карточки загружается после authStore и по entity_key ([#77](https://github.com/dgabadulin/ArchRep/issues/77)) ([00b1bbc](https://github.com/dgabadulin/ArchRep/commit/00b1bbc494a9cfbca5b92b6d7ba59c993703f725))
+* **registry:** устранены потеря черновика при F5 и открепление списков при прокрутке ([2aadb24](https://github.com/dgabadulin/ArchRep/commit/2aadb247677f5971c908e4f1a7b62e15acecc245))
+* **system:** устранена потеря функциональной вертикали при сохранении карточки ИС ([f245031](https://github.com/dgabadulin/ArchRep/commit/f245031173476bd7889db80607a87d648fa45319))
+
 ## [4.7.0](https://github.com/dgabadulin/ArchRep/compare/v4.6.0...v4.7.0) (2026-12-01)
 
 
