@@ -106,8 +106,11 @@ const buttonLabel = computed(() =>
   border-radius: var(--ar-radius-sm);
   box-shadow: var(--ar-shadow-card);
   padding: 0.5rem 0.7rem;
-  min-width: 260px;
-  max-width: min(640px, calc(100vw - 2rem));
+  /* Ширина по содержимому с запасом +50 % к прежним 260 px: подписи колонок
+     не должны рваться посреди слова (было «Организац ия-владелец»). */
+  width: max-content;
+  min-width: 390px;
+  max-width: min(960px, calc(100vw - 2rem));
   z-index: 50;
 }
 .col-picker-hint {
@@ -115,10 +118,11 @@ const buttonLabel = computed(() =>
   font-size: 0.78rem;
   color: var(--ar-muted);
 }
-/* Два столбца + внутренний скролл: длинный список колонок не упирается в низ экрана. */
+/* Два столбца + внутренний скролл: длинный список колонок не упирается в низ экрана.
+   Нижняя граница столбца (160 px) держит подписи вроде «Организация-владелец» в одну-две строки. */
 .col-picker-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(160px, 1fr));
   gap: 0.1rem 1.1rem;
   max-height: min(60vh, 420px);
   overflow: auto;
@@ -133,7 +137,10 @@ const buttonLabel = computed(() =>
 }
 .col-picker-label {
   line-height: 1.25;
-  overflow-wrap: anywhere;
+  /* Перенос только по словам/дефису, без разрыва посреди слова. */
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: none;
 }
 @media (max-width: 720px) {
   .col-picker-grid {
