@@ -42,6 +42,7 @@ module.exports = {
         SELECT
           s.id
         , s.code
+        , s.nma_inventory_number
         ${SYSTEM_CONTINUITY_COLUMNS}
         ,  s.name
         , s.fullname
@@ -86,6 +87,7 @@ module.exports = {
     `,
     systems_select_search: `
         SELECT s.id, s.code
+        , s.nma_inventory_number
         ${SYSTEM_CONTINUITY_COLUMNS}
         , s.name, s.fullname, parent.name AS parent_name, ss.name as status,
           vnd.name vendor, supl.name supplier, supp.name supporter, s.description,
@@ -115,6 +117,7 @@ module.exports = {
           OR COALESCE(it_e.full_name,'') ILIKE $1 OR COALESCE(bl_e.full_name,'') ILIKE $1
           OR COALESCE((SELECT ou.name FROM archrep.ar_organization_units ou WHERE ou.id = s.owner_ar_organization_units_id),'') ILIKE $1
           OR COALESCE(sc.name,'') ILIKE $1 OR COALESCE(s.downtime_consequences,'') ILIKE $1
+          OR COALESCE(s.nma_inventory_number,'') ILIKE $1
           OR EXISTS (
             SELECT 1 FROM archrep.ar_system_interface_type_links silt
             JOIN archrep.ar_system_interface_types sit ON sit.id = silt.ar_system_interface_types_id
@@ -124,6 +127,7 @@ module.exports = {
     `,
     systems_get: `
         SELECT s.id, s.code
+        , s.nma_inventory_number
         ${SYSTEM_CONTINUITY_COLUMNS}
         , s.name, s.fullname, parent.name AS parent_name, ss.name as status,
           vnd.name vendor, supl.name supplier, supp.name supporter, s.description,
@@ -150,6 +154,7 @@ module.exports = {
     `,
     systems_get_by_code: `
         SELECT s.id, s.code
+        , s.nma_inventory_number
         ${SYSTEM_CONTINUITY_COLUMNS}
         , s.name, s.fullname, parent.name AS parent_name, ss.name as status,
           vnd.name vendor, supl.name supplier, supp.name supporter, s.description,
@@ -240,8 +245,9 @@ module.exports = {
       it_lead_employee_id = NULLIF($14, '')::BIGINT,
       business_lead_employee_id = NULLIF($15, '')::BIGINT,
       owner_ar_organization_units_id = NULLIF($16, '')::BIGINT,
-      ar_system_owners_id = NULLIF($17, '')::BIGINT
-    WHERE id = $18
+      ar_system_owners_id = NULLIF($17, '')::BIGINT,
+      nma_inventory_number = NULLIF($18, '')
+    WHERE id = $19
     RETURNING *
   `,
   systems_insert:`
@@ -269,7 +275,8 @@ module.exports = {
     sla_availability_pct,
     backup_configured,
     last_restore_test_date,
-    downtime_consequences
+    downtime_consequences,
+    nma_inventory_number
   ) VALUES (
     $1, $2, $3, NULLIF($4, '')::BIGINT, NULLIF($5, '')::BIGINT,
     NULLIF($6, '')::BIGINT, NULLIF($7, '')::BIGINT, NULLIF($8, '')::BIGINT,
@@ -286,7 +293,8 @@ module.exports = {
     $21::numeric,
     $22::boolean,
     NULLIF($23, '')::date,
-    $24
+    $24,
+    NULLIF($25, '')
   )
   RETURNING id
 `,

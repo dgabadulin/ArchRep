@@ -99,6 +99,9 @@ test('каталог полей: непрерывность ИС в массов
   assert.equal(byKey.get('backup_configured').nullable, true);
   assert.equal(byKey.get('last_restore_test_date').type, 'date');
   assert.equal(byKey.get('downtime_consequences').type, 'textarea');
+  // «Прочее» (issue #157).
+  assert.equal(byKey.get('nma_inventory_number').column, 'nma_inventory_number');
+  assert.equal(byKey.get('nma_inventory_number').maxLength, 64);
 });
 
 test('ошибки значений уходят в rowErrors, валидные строки остаются в updates', () => {

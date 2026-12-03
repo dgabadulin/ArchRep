@@ -92,6 +92,8 @@ const SYSTEM_FIELDS = [
   },
   { key: 'last_restore_test_date', label: 'Тест восстановления', column: 'last_restore_test_date', type: 'date' },
   { key: 'downtime_consequences', label: 'Последствия простоя', column: 'downtime_consequences', type: 'textarea' },
+  // «Прочее» (issue #157): инвентарный номер НМА.
+  { key: 'nma_inventory_number', label: 'Инв. номер НМА', column: 'nma_inventory_number', type: 'text', maxLength: 64 },
 ];
 
 /**

@@ -80,6 +80,7 @@ const TABLE_FIELD_LABELS = {
   backup_configured: 'Резервное копирование настроено',
   last_restore_test_date: 'Дата последнего теста восстановления',
   downtime_consequences: 'Последствия простоя',
+  nma_inventory_number: 'Инвентарный номер НМА',
   external_system: 'Внешняя система',
   radar_include_flag: 'В техрадаре',
   domestic_flag: 'Отечественное',

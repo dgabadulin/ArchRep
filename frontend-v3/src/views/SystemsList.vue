@@ -141,6 +141,8 @@ const columns = applyRegistryFilters([
   { key: 'backup_configured', label: 'Резервное копирование', defaultVisible: false },
   { key: 'last_restore_test_date', label: 'Тест восстановления', defaultVisible: false, sortType: 'date' },
   { key: 'downtime_consequences', label: 'Последствия простоя', defaultVisible: false },
+  // «Прочее» (issue #157): инвентарный номер НМА.
+  { key: 'nma_inventory_number', label: 'Инв. номер НМА', defaultVisible: false },
   { key: 'actions', label: '', defaultVisible: true },
 ])
 

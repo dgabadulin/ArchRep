@@ -47,6 +47,8 @@ const catalog = makeCatalog(
     { field: 'backup_configured', label: 'Резервное копирование настроено', zone: 'left', kind: 'bool' },
     { field: 'last_restore_test_date', label: 'Дата последнего теста восстановления', zone: 'left' },
     { field: 'downtime_consequences', label: 'Последствия простоя', zone: 'left' },
+    // «Прочее» (issue #157), template_version 5.
+    { field: 'nma_inventory_number', label: 'Инвентарный номер НМА', zone: 'left' },
     { field: 'parent_ar_systems_id', label: 'ID родительской системы', zone: 'right' },
     { field: 'ar_system_statuses_id', label: 'ID статуса', zone: 'right' },
     { field: 'owner_ar_organization_units_id', label: 'ID организации-владельца', zone: 'right' },
@@ -60,7 +62,7 @@ const catalog = makeCatalog(
     { field: 'ar_system_criticalities_id', label: 'ID критичности', zone: 'right' },
   ],
   'system',
-  4
+  5
 );
 
 function fieldValueFromRow(row, field) {
@@ -81,6 +83,22 @@ function fieldValueFromRow(row, field) {
   }
   const v = row[field];
   return v == null ? '' : v;
+}
+
+/**
+ * Инвентарный номер НМА (issue #157): строка до 64 символов; пустое значение — «не задан».
+ * @param {unknown} raw
+ * @returns {string|null}
+ */
+function parseNmaInventoryNumber(raw) {
+  const text = String(raw == null ? '' : raw).trim();
+  if (!text) return null;
+  if (text.length > 64) {
+    const err = new Error('Инвентарный номер НМА: не длиннее 64 символов');
+    err.status = 400;
+    throw err;
+  }
+  return text;
 }
 
 async function loadRefs(db, queries) {
@@ -247,6 +265,7 @@ async function create(db, ctx, f, refs) {
     // при создании её ещё нет, при обновлении значение сохраняется из existing (см. update()).
     null,
     ...continuity,
+    parseNmaInventoryNumber(f.nma_inventory_number),
   ]);
   // Типы интерфейса (issue #129): связь M:N — отдельная таблица, синхронизируем после вставки шапки.
   const systemId = inserted.rows[0] && inserted.rows[0].id;
@@ -275,6 +294,7 @@ async function update(db, ctx, existing, f, refs) {
     business_lead_employee_id: existing.business_lead_employee_id,
     owner_ar_organization_units_id: existing.owner_ar_organization_units_id,
     ar_system_owners_id: existing.ar_system_owners_id,
+    nma_inventory_number: existing.nma_inventory_number || '',
   };
   if (f.code) merged.code = f.code.trim();
   if (f.name) merged.name = f.name;
@@ -282,6 +302,8 @@ async function update(db, ctx, existing, f, refs) {
   if (f.description) merged.description = f.description;
   if (f.comment) merged.comment = f.comment;
   if (f.external_system) merged.external_system = parseBool(f.external_system, merged.external_system);
+  // «Прочее» (issue #157): пустая ячейка — не менять, заполненная — новое значение.
+  if (f.nma_inventory_number) merged.nma_inventory_number = parseNmaInventoryNumber(f.nma_inventory_number);
   Object.assign(merged, resolveIds(f, refs));
   await db.query(ctx.queries.systems_update, [
     merged.code,
@@ -301,6 +323,7 @@ async function update(db, ctx, existing, f, refs) {
     pgId(merged.business_lead_employee_id),
     pgId(merged.owner_ar_organization_units_id),
     pgId(merged.ar_system_owners_id),
+    parseNmaInventoryNumber(merged.nma_inventory_number),
     existing.id,
   ]);
   // Типы интерфейса (issue #129): пустая ячейка = не менять (как у остальных справочников).

@@ -26,6 +26,9 @@
       <button :class="['tab', { active: activeTab === 'continuity' }]" @click="activeTab = 'continuity'">
         Непрерывность
       </button>
+      <button :class="['tab', { active: activeTab === 'other' }]" @click="activeTab = 'other'">
+        Прочее
+      </button>
     </div>
 
     <div v-if="loading && activeTab === 'data'" class="loading">Загрузка...</div>
@@ -368,6 +371,20 @@
       </fieldset>
     </form>
 
+    <!-- Вкладка "Прочее" (issue #157): прочие атрибуты ИС. Сохраняется общим «Сохранить». -->
+    <form v-else-if="activeTab === 'other'" class="card form" @submit.prevent="submit()">
+      <p v-if="isEdit && !canWrite" class="readonly-banner">Режим просмотра: нет права <code>system:write</code>.</p>
+      <p class="tab-hint">Прочие атрибуты карточки ИС. Все поля необязательны.</p>
+      <fieldset class="form-fieldset" :disabled="!canWrite">
+      <div class="form-grid">
+        <div class="field">
+          <label>Инвентарный номер НМА</label>
+          <input v-model="form.nma_inventory_number" maxlength="64" placeholder="Напр. НМА-000123" />
+        </div>
+      </div>
+      </fieldset>
+    </form>
+
     <SaveBar
       :saving="saving"
       :saved="savedOk"
@@ -554,6 +571,8 @@ const form = reactive({
   backup_configured: null,
   last_restore_test_date: '',
   downtime_consequences: '',
+  // «Прочее» (issue #157): инвентарный номер НМА — строка до 64 символов.
+  nma_inventory_number: '',
 })
 
 /** Десятичное значение из API → строка формы с запятой («99,9»); пусто → ''. */
@@ -619,6 +638,7 @@ function emptyForm() {
   form.backup_configured = null
   form.last_restore_test_date = ''
   form.downtime_consequences = ''
+  form.nma_inventory_number = ''
 }
 
 function mapToForm(row) {
@@ -655,6 +675,7 @@ function mapToForm(row) {
   form.backup_configured = row.backup_configured == null ? null : !!row.backup_configured
   form.last_restore_test_date = dateToInput(row.last_restore_test_date)
   form.downtime_consequences = row.downtime_consequences ?? ''
+  form.nma_inventory_number = row.nma_inventory_number ?? ''
 }
 
 /** Мультивыбор «Тип интерфейса» (issue #129): храним id отсортированными — стабильный dirty-снимок. */
@@ -967,6 +988,8 @@ async function submit(opts = {}) {
       backup_configured: typeof form.backup_configured === 'boolean' ? form.backup_configured : null,
       last_restore_test_date: form.last_restore_test_date || null,
       downtime_consequences: form.downtime_consequences?.trim() || null,
+      // «Прочее» (issue #157): пустое значение очищает поле (пустая строка → NULL на сервере).
+      nma_inventory_number: form.nma_inventory_number?.trim() || undefined,
     }
     let systemId = isEdit.value ? id.value : null
     if (isEdit.value) {

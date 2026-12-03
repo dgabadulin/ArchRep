@@ -28,6 +28,7 @@ const SYSTEM_HEADER_COLUMNS = [
   'business_lead_employee_id',
   'owner_ar_organization_units_id',
   'ar_system_owners_id',
+  'nma_inventory_number',
 ];
 
 /**
@@ -119,8 +120,18 @@ test('запросы систем: блок непрерывности не ск
     assert.match(sql, /downtime_consequences\s*\n\s*,/, `${name}: после блока нет запятой перед s.id`);
     // Список колонок не может начинаться с запятой (SELECT , x — синтаксическая ошибка).
     assert.doesNotMatch(sql, /SELECT\s*,/, `${name}: список колонок начинается с запятой`);
-    // Первая колонка блока идёт после s.code — иначе запятая перед ней теряется.
-    assert.match(sql, /s\.code\s*\n\s*, s\.ar_system_criticalities_id/, `${name}: блок стоит не после s.code`);
+    // Порядок списка: s.code → nma_inventory_number → блок непрерывности; запятые обязательны
+    // (пропуск даёт 42601 и 500 на карточке — регрессии issue #156/#157).
+    assert.match(
+      sql,
+      /s\.code\s*\n\s*, s\.nma_inventory_number/,
+      `${name}: нет колонки nma_inventory_number после s.code`,
+    );
+    assert.match(
+      sql,
+      /s\.nma_inventory_number\s*\n\s*, s\.ar_system_criticalities_id/,
+      `${name}: блок непрерывности стоит не после nma_inventory_number`,
+    );
   }
 });
 
@@ -132,12 +143,12 @@ test('каталог полей непрерывности совпадает с
 test('systems_update: плейсхолдеры идут без пропусков, id — последний параметр', () => {
   const { max, missing } = placeholderIndexes(queries.systems_update);
   assert.deepEqual(missing, [], `в systems_update пропущены плейсхолдеры: ${missing.join(', ')}`);
-  assert.equal(max, 18, 'systems_update ожидает 18 параметров ($1..$17 + id)');
-  assert.match(queries.systems_update, /WHERE\s+id\s*=\s*\$18\b/);
+  assert.equal(max, 19, 'systems_update ожидает 19 параметров ($1..$18 + id)');
+  assert.match(queries.systems_update, /WHERE\s+id\s*=\s*\$19\b/);
 });
 
 test('systems_insert: плейсхолдеры идут без пропусков', () => {
   const { max, missing } = placeholderIndexes(queries.systems_insert);
   assert.deepEqual(missing, [], `в systems_insert пропущены плейсхолдеры: ${missing.join(', ')}`);
-  assert.equal(max, 24, 'systems_insert ожидает 24 параметра ($1..$24, из них $18..$24 — непрерывность ИС)');
+  assert.equal(max, 25, 'systems_insert ожидает 25 параметров ($1..$25: $18..$24 — непрерывность ИС, $25 — инв. номер НМА)');
 });

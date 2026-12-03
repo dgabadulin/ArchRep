@@ -143,6 +143,23 @@ function pgParam(v) {
 }
 
 /**
+ * Необязательная строка с ограничением длины: пусто → NULL, длиннее лимита → 400.
+ * Используется полями карточки вида «Прочее» (инвентарный номер НМА, issue #157).
+ * @param {unknown} raw
+ * @param {string} label — подпись поля для текста ошибки
+ * @param {number} maxLength
+ * @returns {string|null}
+ */
+function parseLimitedText(raw, label, maxLength) {
+  const text = String(raw == null ? '' : raw).trim();
+  if (!text) return null;
+  if (text.length > maxLength) {
+    throw new HttpError(400, `«${label}»: не длиннее ${maxLength} символов`);
+  }
+  return text;
+}
+
+/**
  * Текст поля «Функции» в строке системы решения (issue #52/#93).
  * Маркер перед названием зависит от статуса функции в заключении (issue #93):
  * `+` создаётся, `•` модифицируется, `✓` используется, `-` выводится, `?` статус не задан.
@@ -548,6 +565,7 @@ app.put('/api/update-ar-systems/:id', async (req, res) => {
     owner_ar_organization_units_id,
     ar_system_owners_id,
     interface_type_ids,
+    nma_inventory_number,
   } = b;
   if (!code || !name) {
     return res.status(400).json({ error: 'Missing required fields: code or name' });
@@ -555,8 +573,11 @@ app.put('/api/update-ar-systems/:id', async (req, res) => {
   // Непрерывность ИС (issue #156): пишутся только присланные ключи — старый клиент,
   // не знающий о полях, их не затирает. Ошибка значения → 400 до открытия транзакции.
   let continuity;
+  let nmaInventoryNumber;
   try {
     continuity = continuityPatch(b);
+    // «Прочее» (issue #157): инвентарный номер НМА — строка до 64 символов.
+    nmaInventoryNumber = parseLimitedText(nma_inventory_number, 'Инвентарный номер НМА', 64);
   } catch (err) {
     return res.status(err.statusCode || 400).json({ error: err.message });
   }
@@ -581,6 +602,7 @@ app.put('/api/update-ar-systems/:id', async (req, res) => {
         pgParam(business_lead_employee_id),
         pgParam(owner_ar_organization_units_id),
         pgParam(ar_system_owners_id),
+        nmaInventoryNumber,
         id,
       ]);
       if (result.rowCount === 0) throw new HttpError(404, 'System not found');
@@ -677,14 +699,18 @@ app.post('/api/add-ar-systems', async (req, res) => {
       owner_ar_organization_units_id,
       ar_system_owners_id,
       interface_type_ids,
+      nma_inventory_number,
     } = b;
     if (!code || !name) {
       return res.status(400).json({ error: 'Fields "code" and "name" are required' });
     }
     // Непрерывность ИС (issue #156): значения полей карточки для INSERT (отсутствующие — NULL).
     let continuity;
+    let nmaInventoryNumber;
     try {
       continuity = continuityInsertValues(b);
+      // «Прочее» (issue #157): инвентарный номер НМА — строка до 64 символов.
+      nmaInventoryNumber = parseLimitedText(nma_inventory_number, 'Инвентарный номер НМА', 64);
     } catch (err) {
       return res.status(err.statusCode || 400).json({ error: err.message });
     }
@@ -709,6 +735,7 @@ app.post('/api/add-ar-systems', async (req, res) => {
         pgParam(owner_ar_organization_units_id),
         pgParam(ar_system_owners_id),
         ...continuity,
+        nmaInventoryNumber,
       ]);
       const newId = result.rows[0].id;
       const ids = normalizeInterfaceTypeIds(interface_type_ids);
@@ -1837,8 +1864,9 @@ async function createSystemFromNew(client, s) {
     s.business_lead_employee_id || null,
     s.owner_ar_organization_units_id || null,
     s.ar_system_owners_id || null,
-    // Непрерывность ИС (issue #156): из черновика заключения не заполняется.
+    // Непрерывность ИС (issue #156) и инвентарный номер НМА (issue #157) из черновика не заполняются.
     null, null, null, null, null, null, null,
+    null,
   ]);
   return r.rows[0].id;
 }
