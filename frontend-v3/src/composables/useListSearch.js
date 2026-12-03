@@ -1,6 +1,12 @@
 import { ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { searchFromQuery, pageFromQuery, listQueryWithSearch, listRoute } from '../utils/listSearchQuery'
+import {
+  searchFromQuery,
+  pageFromQuery,
+  listQueryWithSearch,
+  listRoute,
+  LIST_FOCUS_QUERY_KEY,
+} from '../utils/listSearchQuery'
 
 /**
  * Поиск списка, синхронизированный с `?search=` в URL.
@@ -27,7 +33,11 @@ export function useListSearch() {
     if (syncingFromRoute) return
     const current = searchFromQuery(route.query)
     if ((v ?? '') === current) return
-    router.replace({ query: listQueryWithSearch(v, route.query) })
+    // Поиск отменяет возврат к записи: подсказка `?focus=` одноразовая (issue #135) — иначе
+    // после фильтрации список снова уводит к ранее запомненной записи.
+    const query = listQueryWithSearch(v, route.query)
+    delete query[LIST_FOCUS_QUERY_KEY]
+    router.replace({ query })
   })
 
   function linkTo(path, extraQuery = {}) {

@@ -335,6 +335,12 @@ watch(
     pendingTopRowId.value = ''
     pendingTopOffset.value = 0
     clearSavedViewport()
+    // Поиск — новый срез данных: к ранее запомненной записи больше не возвращаемся (issue #135).
+    clearTimeout(focusHighlightTimer)
+    focusHighlightTimer = null
+    focusedRowId.value = ''
+    positionRestoredKey.value = ''
+    consumeFocus()
     if (currentPage.value !== 1) currentPage.value = 1
   },
 )
@@ -347,6 +353,20 @@ watch(
 const focusedRowId = ref('')
 const positionRestoredKey = ref('')
 const rowIdOf = (row) => String(row?.[props.rowKey] ?? row?.id ?? '')
+/** Таймер подсветки: пока он активен, `?focus=` уже убран из URL, но строку не сбрасываем. */
+let focusHighlightTimer = null
+
+/**
+ * `?focus=` — одноразовая подсказка «вернулись из карточки» (issue #135). После применения её нужно
+ * убрать из URL: иначе следующее обновление строк (поиск, фильтр колонки, сортировка, пагинация)
+ * снова уводит список к ранее запомненной записи.
+ */
+function consumeFocus() {
+  if (!focusFromQuery(route.query)) return
+  const query = { ...route.query }
+  delete query.focus
+  router.replace({ query })
+}
 
 /** Ближайший действительно прокручиваемый по вертикали предок таблицы (в LayoutV3 прокрутка внутренняя, не window). */
 function scrollParentOf(el) {
@@ -400,13 +420,21 @@ async function restoreListPosition() {
   }
   const anchorId = topId || focus
   if (!anchorId) {
-    focusedRowId.value = ''
-    positionRestoredKey.value = ''
+    // Подсветку не гасим, пока идёт её таймер: URL уже без `?focus=`, а строка ещё подсвечена.
+    if (!focusHighlightTimer) {
+      focusedRowId.value = ''
+      positionRestoredKey.value = ''
+    }
     return
   }
   // Ищем по всему набору строк: локальная сортировка могла сместить запись на другую страницу.
   const index = props.rows.findIndex((row) => rowIdOf(row) === anchorId)
-  if (index < 0) return
+  if (index < 0) {
+    // Записи нет в текущем срезе (удалена или скрыта фильтром) — подсказку больше не держим,
+    // иначе следующее изменение фильтра попытается к ней вернуться.
+    if (focus) consumeFocus()
+    return
+  }
   if (props.paginate) {
     const targetPage = Math.floor(index / effectivePageSize.value) + 1
     if (targetPage !== currentPage.value) {
@@ -420,7 +448,9 @@ async function restoreListPosition() {
 
   if (focus) {
     focusedRowId.value = focus
-    setTimeout(() => {
+    clearTimeout(focusHighlightTimer)
+    focusHighlightTimer = setTimeout(() => {
+      focusHighlightTimer = null
       if (focusedRowId.value === focus) focusedRowId.value = ''
     }, 2500)
   }
@@ -448,6 +478,8 @@ async function restoreListPosition() {
   } else {
     el.scrollIntoView({ block: 'center', behavior: 'smooth' })
   }
+  // Подсказка одноразовая: позиция восстановлена — убираем `?focus=` из URL (подсветка живёт 2,5 с).
+  if (focus) consumeFocus()
 }
 
 watch(
@@ -456,7 +488,10 @@ watch(
   { flush: 'post' },
 )
 onMounted(() => { restoreListPosition() })
-onBeforeUnmount(() => { saveViewportAnchor() })
+onBeforeUnmount(() => {
+  clearTimeout(focusHighlightTimer)
+  saveViewportAnchor()
+})
 
 // При смене страницы разрешаем повторное позиционирование (якорь ещё не применён или запись на другой странице).
 watch(currentPage, () => {
