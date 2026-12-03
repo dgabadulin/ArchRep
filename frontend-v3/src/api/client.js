@@ -158,6 +158,13 @@ export const api = {
   updateSystemInterfaceType: (id, body) =>
     request(`/api/system-interface-types/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
   deleteSystemInterfaceType: (id) => request(`/api/system-interface-types/${id}`, { method: 'DELETE' }),
+  // Критичность ИС (issue #156): справочник + поле вкладки «Непрерывность».
+  getSystemCriticalities: (params) => request('/api/system-criticalities' + buildQuery(params)),
+  createSystemCriticality: (body) =>
+    request('/api/system-criticalities', { method: 'POST', body: JSON.stringify(body) }),
+  updateSystemCriticality: (id, body) =>
+    request(`/api/system-criticalities/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+  deleteSystemCriticality: (id) => request(`/api/system-criticalities/${id}`, { method: 'DELETE' }),
   getTechnologies: (params) => request('/api/technologies' + buildQuery(params)),
   getTechnology: (id) => request(`/api/technologies/${id}`),
   createTechnology: (body) => request('/api/technologies', { method: 'POST', body: JSON.stringify(body) }),

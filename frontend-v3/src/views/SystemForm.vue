@@ -23,6 +23,9 @@
       <button :class="['tab', { active: activeTab === 'integrations' }]" @click="activeTab = 'integrations'; loadIntegrationFlows()">
         Интеграции
       </button>
+      <button :class="['tab', { active: activeTab === 'continuity' }]" @click="activeTab = 'continuity'">
+        Непрерывность
+      </button>
     </div>
 
     <div v-if="loading && activeTab === 'data'" class="loading">Загрузка...</div>
@@ -305,6 +308,66 @@
       <p v-if="isEdit && !integrationsLoading && integrationFlows.length === 0" class="empty">Нет интеграционных потоков с участием этой системы.</p>
     </div>
 
+    <!-- Вкладка "Непрерывность" — атрибуты ИС (issue #156). Сохраняется тем же «Сохранить»,
+         что и вкладка «Данные системы»: поля входят в один submit и одну транзакцию. -->
+    <form v-else-if="activeTab === 'continuity'" class="card form" @submit.prevent="submit()">
+      <p v-if="isEdit && !canWrite" class="readonly-banner">Режим просмотра: нет права <code>system:write</code>.</p>
+      <p class="tab-hint">
+        Целевые показатели непрерывности и последствия простоя. Все поля необязательны: пустое значение означает
+        «не заполнено».
+      </p>
+      <fieldset class="form-fieldset" :disabled="!canWrite">
+      <div class="form-grid">
+        <div class="field">
+          <label>Критичность для бизнеса</label>
+          <select v-model="form.ar_system_criticalities_id">
+            <option :value="null">—</option>
+            <option v-for="c in criticalities" :key="c.id" :value="c.id">{{ c.name }}</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Допустимое время восстановления, ч (RTO)</label>
+          <input v-model="form.rto_hours" inputmode="decimal" placeholder="Напр. 4 или 0,5" />
+        </div>
+        <div class="field">
+          <label>Допустимая потеря данных, ч (RPO)</label>
+          <input v-model="form.rpo_hours" inputmode="decimal" placeholder="Напр. 1 или 0,5" />
+        </div>
+        <div class="field">
+          <label>Доступность по SLA, %</label>
+          <input v-model="form.sla_availability_pct" inputmode="decimal" placeholder="Напр. 99,9" />
+        </div>
+
+        <fieldset class="form-group">
+          <legend>Резервное копирование</legend>
+          <div class="form-grid">
+            <div class="field">
+              <label>Настроено</label>
+              <select v-model="form.backup_configured">
+                <option :value="null">—</option>
+                <option :value="true">Да</option>
+                <option :value="false">Нет</option>
+              </select>
+            </div>
+            <div class="field">
+              <label>Дата последнего теста восстановления</label>
+              <input v-model="form.last_restore_test_date" type="date" />
+            </div>
+          </div>
+        </fieldset>
+
+        <div class="field field-wide">
+          <label>Последствия простоя</label>
+          <textarea
+            v-model="form.downtime_consequences"
+            rows="4"
+            placeholder="Что произойдёт с бизнесом, если ИС остановится"
+          ></textarea>
+        </div>
+      </div>
+      </fieldset>
+    </form>
+
     <SaveBar
       :saving="saving"
       :saved="savedOk"
@@ -389,6 +452,8 @@ const owners = ref([])
 const hostingTypes = ref([])
 /** Справочник «Типы интерфейса ИС» (issue #129): мультивыбор, хранится в `form.interface_type_ids`. */
 const interfaceTypes = ref([])
+/** Справочник «Критичность ИС» (issue #156): одно значение в `form.ar_system_criticalities_id`. */
+const criticalities = ref([])
 const employees = ref([])
 /** Организационные единицы категории «Организация» — источник поля «Организация-владелец» (issue #126). */
 const organizationUnits = ref([])
@@ -481,7 +546,46 @@ const form = reactive({
   owner_ar_organization_units_id: null,
   interface_type_ids: [],
   external_system: false,
+  // Непрерывность ИС (issue #156): числа и даты держим строками, чтобы ввод «99,9» не ломался.
+  ar_system_criticalities_id: null,
+  rto_hours: '',
+  rpo_hours: '',
+  sla_availability_pct: '',
+  backup_configured: null,
+  last_restore_test_date: '',
+  downtime_consequences: '',
 })
+
+/** Десятичное значение из API → строка формы с запятой («99,9»); пусто → ''. */
+function decimalToInput(value) {
+  if (value == null || value === '') return ''
+  const num = Number(value)
+  if (!Number.isFinite(num)) return String(value)
+  return String(num).replace('.', ',')
+}
+
+/** Дата из API (ГГГГ-ММ-ДД или ISO) → значение input[type=date]. */
+function dateToInput(value) {
+  if (!value) return ''
+  const s = String(value)
+  return /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : ''
+}
+
+/**
+ * Число из поля формы: принимает запятую и точку, округляет до двух знаков.
+ * @param {string|number|null} raw
+ * @param {{ label: string, min?: number, max?: number }} opts
+ * @returns {{ value?: number|null, error?: string }}
+ */
+function parseDecimalInput(raw, opts) {
+  const s = String(raw == null ? '' : raw).trim()
+  if (!s) return { value: null }
+  const num = Number(s.replace(/\s/g, '').replace(',', '.'))
+  if (!Number.isFinite(num)) return { error: `${opts.label}: ожидается число (например, 99,9)` }
+  if (opts.min != null && num < opts.min) return { error: `${opts.label}: значение не меньше ${opts.min}` }
+  if (opts.max != null && num > opts.max) return { error: `${opts.label}: значение не больше ${opts.max}` }
+  return { value: Math.round(num * 100) / 100 }
+}
 
 /** Правки шапки формы: снимок берётся после загрузки записи и после сохранения (issue #94). */
 const { isDirty: headerDirty, markSaved: markHeaderSaved } = useFormDirty(() => form)
@@ -508,6 +612,13 @@ function emptyForm() {
   form.owner_ar_organization_units_id = null
   form.interface_type_ids = []
   form.external_system = false
+  form.ar_system_criticalities_id = null
+  form.rto_hours = ''
+  form.rpo_hours = ''
+  form.sla_availability_pct = ''
+  form.backup_configured = null
+  form.last_restore_test_date = ''
+  form.downtime_consequences = ''
 }
 
 function mapToForm(row) {
@@ -534,6 +645,16 @@ function mapToForm(row) {
         .sort((a, b) => a - b)
     : []
   form.external_system = !!row.external_system
+  // Непрерывность ИС (issue #156): числа — строками с запятой, дата — только ГГГГ-ММ-ДД.
+  form.ar_system_criticalities_id = row.ar_system_criticalities_id != null
+    ? Number(row.ar_system_criticalities_id)
+    : null
+  form.rto_hours = decimalToInput(row.rto_hours)
+  form.rpo_hours = decimalToInput(row.rpo_hours)
+  form.sla_availability_pct = decimalToInput(row.sla_availability_pct)
+  form.backup_configured = row.backup_configured == null ? null : !!row.backup_configured
+  form.last_restore_test_date = dateToInput(row.last_restore_test_date)
+  form.downtime_consequences = row.downtime_consequences ?? ''
 }
 
 /** Мультивыбор «Тип интерфейса» (issue #129): храним id отсортированными — стабильный dirty-снимок. */
@@ -582,18 +703,26 @@ function applyAiPrefillForRoute() {
 }
 
 async function loadRefs() {
-  const [parents, st, v, o, h, it, em, ou] = await Promise.all([
+  const [parents, st, v, o, h, it, em, ou, cr] = await Promise.all([
     api.getParentSystems(), api.getSystemStatuses(), api.getVendors(), api.getOwners(), api.getHostingTypes(),
     api.getSystemInterfaceTypes(),
     api.getEmployees(),
     // Справочник орг. единиц: поле «Организация-владелец» показывает только категорию «Организация» (#126).
     togafApi.organizationUnits().catch(() => []),
+    // Критичность ИС (issue #156): значение вкладки «Непрерывность».
+    api.getSystemCriticalities().catch(() => []),
   ])
   parentSystems.value = parents; statuses.value = st; vendors.value = v; owners.value = o; hostingTypes.value = h
   // bigint в node-pg приходит строкой, а `interface_type_ids` из jsonb — числом.
   // Для строгого сравнения в чекбоксах (`includes`) id справочника приводим к числу.
   interfaceTypes.value = Array.isArray(it)
     ? it
+        .map((row) => ({ ...row, id: Number(row.id) }))
+        .filter((row) => Number.isFinite(row.id) && row.id > 0)
+    : []
+  // Для `<select>` важна идентичность значения и `:value` опции — id тоже приводим к числу.
+  criticalities.value = Array.isArray(cr)
+    ? cr
         .map((row) => ({ ...row, id: Number(row.id) }))
         .filter((row) => Number.isFinite(row.id) && row.id > 0)
     : []
@@ -799,6 +928,16 @@ async function validateHeader() {
 async function submit(opts = {}) {
   if (!canWrite.value || saving.value) return false
   if (!(await validateHeader())) return false
+  // Показатели непрерывности (issue #156): проверяются до запроса; ошибка ведёт на свою вкладку.
+  const rto = parseDecimalInput(form.rto_hours, { label: 'RTO, ч', min: 0, max: 9999.99 })
+  const rpo = parseDecimalInput(form.rpo_hours, { label: 'RPO, ч', min: 0, max: 9999.99 })
+  const sla = parseDecimalInput(form.sla_availability_pct, { label: 'Доступность по SLA, %', min: 0, max: 100 })
+  const continuityError = [rto, rpo, sla].find((res) => res.error)
+  if (continuityError) {
+    activeTab.value = 'continuity'
+    submitError.value = continuityError.error
+    return false
+  }
   startSaving()
   try {
     const body = {
@@ -820,6 +959,14 @@ async function submit(opts = {}) {
       comment: form.comment?.trim() || undefined,
       external_system: form.external_system,
       technologies: '', // поле убрано с формы, передаём пустую строку для API
+      // Непрерывность ИС (issue #156): ключи отправляются всегда — null означает «очистить».
+      ar_system_criticalities_id: fkOrNull(form.ar_system_criticalities_id),
+      rto_hours: rto.value,
+      rpo_hours: rpo.value,
+      sla_availability_pct: sla.value,
+      backup_configured: typeof form.backup_configured === 'boolean' ? form.backup_configured : null,
+      last_restore_test_date: form.last_restore_test_date || null,
+      downtime_consequences: form.downtime_consequences?.trim() || null,
     }
     let systemId = isEdit.value ? id.value : null
     if (isEdit.value) {

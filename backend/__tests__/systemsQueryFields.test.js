@@ -30,6 +30,21 @@ const SYSTEM_HEADER_COLUMNS = [
   'ar_system_owners_id',
 ];
 
+/**
+ * Поля вкладки «Непрерывность» (issue #156). В `systems_update` их нет намеренно:
+ * они пишутся частичным UPDATE (backend/systemContinuity.js + registryBulk.updateStatement),
+ * чтобы старый клиент без этих ключей не затирал значения.
+ */
+const CONTINUITY_COLUMNS = [
+  'ar_system_criticalities_id',
+  'rto_hours',
+  'rpo_hours',
+  'sla_availability_pct',
+  'backup_configured',
+  'last_restore_test_date',
+  'downtime_consequences',
+];
+
 /** Номера плейсхолдеров $1..$N: пропуск означает рассинхрон параметров и запроса. */
 function placeholderIndexes(sql) {
   const found = new Set([...sql.matchAll(/\$(\d+)/g)].map((m) => Number(m[1])));
@@ -60,6 +75,37 @@ test('systems_insert: содержит все колонки шапки ИС (ф
   }
 });
 
+test('systems_insert: содержит поля непрерывности ИС (issue #156)', () => {
+  const columnsSql = queries.systems_insert.slice(0, queries.systems_insert.indexOf('VALUES'));
+  for (const column of CONTINUITY_COLUMNS) {
+    assert.match(
+      columnsSql,
+      new RegExp(`\\b${column}\\b`),
+      `systems_insert не вставляет ${column}: поле вкладки «Непрерывность» потеряется при создании`,
+    );
+  }
+});
+
+test('чтение карточки: все поля непрерывности есть в запросах систем', () => {
+  const selects = [
+    queries.systems_select,
+    queries.systems_select_search,
+    queries.systems_get,
+    queries.systems_get_by_code,
+  ];
+  for (const sql of selects) {
+    for (const column of CONTINUITY_COLUMNS) {
+      assert.match(sql, new RegExp(`\\b${column}\\b`), `в запросе систем нет ${column}`);
+    }
+    assert.match(sql, /ar_system_criticalities sc/, 'нет JOIN справочника «Критичность ИС»');
+  }
+});
+
+test('каталог полей непрерывности совпадает с колонками шапки (без рассинхрона)', () => {
+  const { CONTINUITY_COLUMNS: moduleColumns } = require('../systemContinuity');
+  assert.deepEqual(moduleColumns, CONTINUITY_COLUMNS);
+});
+
 test('systems_update: плейсхолдеры идут без пропусков, id — последний параметр', () => {
   const { max, missing } = placeholderIndexes(queries.systems_update);
   assert.deepEqual(missing, [], `в systems_update пропущены плейсхолдеры: ${missing.join(', ')}`);
@@ -70,5 +116,5 @@ test('systems_update: плейсхолдеры идут без пропуско�
 test('systems_insert: плейсхолдеры идут без пропусков', () => {
   const { max, missing } = placeholderIndexes(queries.systems_insert);
   assert.deepEqual(missing, [], `в systems_insert пропущены плейсхолдеры: ${missing.join(', ')}`);
-  assert.equal(max, 17, 'systems_insert ожидает 17 параметров ($1..$17)');
+  assert.equal(max, 24, 'systems_insert ожидает 24 параметра ($1..$24, из них $18..$24 — непрерывность ИС)');
 });

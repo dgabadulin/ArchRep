@@ -4,6 +4,8 @@ const BOOL_KEYS = new Set([
   'radar_include_flag',
   'domestic_flag',
   'is_approved',
+  // Непрерывность ИС (issue #156): три состояния, но фильтр по «Да/Нет» — как у флагов.
+  'backup_configured',
 ])
 
 /**
@@ -22,6 +24,7 @@ export function applyRegistryFilters(columns) {
       col.key === 'target' ||
       col.key === 'status' ||
       col.key === 'owner' ||
+      col.key === 'criticality' ||
       col.key === 'vendor' ||
       col.key === 'hosting' ||
       col.key === 'periodicity' ||

@@ -292,6 +292,7 @@ const RULES = [
   refLookup('/api/system-statuses', 'system:read'),
   refLookup('/api/hosting-types', 'system:read'),
   refLookup('/api/system-interface-types', 'system:read'),
+  refLookup('/api/system-criticalities', 'system:read'),
   {
     methods: ['GET'],
     pattern: listPath('/api/ar-vendors'),
@@ -321,6 +322,7 @@ const RULES = [
   ...refCrud('/api/system-statuses'),
   ...refCrud('/api/hosting-types'),
   ...refCrud('/api/system-interface-types'),
+  ...refCrud('/api/system-criticalities'),
   ...refCrud('/api/ar-vendors'),
   ...refCrud('/api/technology-classes'),
   ...refCrud('/api/technology-statuses'),

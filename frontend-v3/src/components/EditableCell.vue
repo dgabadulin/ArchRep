@@ -8,6 +8,7 @@
     :title="columnHint"
     @change="onBool"
   >
+    <option v-if="field.nullable" value="">—</option>
     <option value="false">Нет</option>
     <option value="true">Да</option>
   </select>
@@ -73,6 +74,18 @@
     :class="{ invalid }"
     type="date"
     :value="dateValue"
+    :disabled="disabled"
+    :title="columnHint"
+    @change="onText"
+  />
+
+  <input
+    v-else-if="field.type === 'number'"
+    class="cell-input"
+    :class="{ invalid }"
+    type="text"
+    inputmode="decimal"
+    :value="numberValue"
     :disabled="disabled"
     :title="columnHint"
     @change="onText"
@@ -169,10 +182,21 @@ watch(open, (isOpen) => {
 
 onBeforeUnmount(detachViewportListeners)
 
-/** В БД `external_system` — boolean NOT NULL, поэтому пустого состояния нет. */
-const boolValue = computed(() => (props.modelValue ? 'true' : 'false'))
+/** В БД `external_system` — boolean NOT NULL, поэтому пустого состояния нет;
+ *  у nullable-колонок (`backup_configured`, issue #156) пустое значение = «не заполнено». */
+const boolValue = computed(() => {
+  if (props.modelValue == null) return props.field && props.field.nullable ? '' : 'false'
+  return props.modelValue ? 'true' : 'false'
+})
 const refValue = computed(() => (props.modelValue == null ? '' : String(props.modelValue)))
 const textValue = computed(() => (props.modelValue == null ? '' : String(props.modelValue)))
+/** Число показываем по-русски (десятичная запятая), на сервер уходит как есть — issue #156. */
+const numberValue = computed(() => {
+  const raw = props.modelValue
+  if (raw == null || raw === '') return ''
+  const num = Number(raw)
+  return Number.isFinite(num) ? String(num).replace('.', ',') : String(raw)
+})
 /** `pg` может вернуть timestamp/ISO — input[type=date] принимает только YYYY-MM-DD. */
 const dateValue = computed(() => {
   const raw = props.modelValue
@@ -191,7 +215,8 @@ const filteredOptions = computed(() => {
 })
 
 function onBool(event) {
-  emit('update:modelValue', event.target.value === 'true')
+  const value = event.target.value
+  emit('update:modelValue', value === '' ? null : value === 'true')
 }
 
 function onSelect(event) {

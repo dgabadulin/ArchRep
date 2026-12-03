@@ -133,6 +133,14 @@ const columns = applyRegistryFilters([
   { key: 'it_lead_employee_name', label: 'Ответственный от ИТ', defaultVisible: false },
   { key: 'business_lead_employee_name', label: 'Владелец системы (бизнес)', defaultVisible: false },
   { key: 'comment', label: 'Примечание', defaultVisible: false },
+  // Непрерывность ИС (issue #156): все поля вынесены в грид, по умолчанию скрыты.
+  { key: 'criticality', label: 'Критичность ИС', defaultVisible: false, filter: 'enum' },
+  { key: 'rto_hours', label: 'RTO, ч', defaultVisible: false, sortType: 'number' },
+  { key: 'rpo_hours', label: 'RPO, ч', defaultVisible: false, sortType: 'number' },
+  { key: 'sla_availability_pct', label: 'Доступность по SLA, %', defaultVisible: false, sortType: 'number' },
+  { key: 'backup_configured', label: 'Резервное копирование', defaultVisible: false },
+  { key: 'last_restore_test_date', label: 'Тест восстановления', defaultVisible: false, sortType: 'date' },
+  { key: 'downtime_consequences', label: 'Последствия простоя', defaultVisible: false },
   { key: 'actions', label: '', defaultVisible: true },
 ])
 
@@ -141,8 +149,28 @@ const loading = ref(true)
 const error = ref('')
 const excelLoading = ref(false)
 
+/** Десятичное число для реестра: с запятой, без хвостовых нулей (§ «Непрерывность ИС», #156). */
+function formatNumber(value) {
+  if (value == null || value === '') return '—'
+  const num = Number(value)
+  if (!Number.isFinite(num)) return String(value)
+  return String(num).replace('.', ',')
+}
+
 function cellValue(row, key) {
   if (key === 'external_system') return row.external_system ? 'Да' : 'Нет'
+  if (key === 'backup_configured') {
+    return row.backup_configured == null ? '—' : (row.backup_configured ? 'Да' : 'Нет')
+  }
+  if (key === 'rto_hours' || key === 'rpo_hours' || key === 'sla_availability_pct') {
+    return formatNumber(row[key])
+  }
+  if (key === 'last_restore_test_date') {
+    const d = row[key]
+    if (!d) return '—'
+    const x = new Date(d)
+    return isNaN(x.getTime()) ? d : x.toLocaleDateString('ru-RU')
+  }
   return row[key] ?? '—'
 }
 

@@ -37,6 +37,7 @@ const EXTRA_LABELS = {
   ar_principles: 'Архитектурные принципы',
   ar_metamodel_relations: 'Связи метамодели',
   ar_partners: 'Партнёры',
+  ar_system_criticalities: 'Критичность ИС (справочник)',
   ar_employees: 'Сотрудники',
 };
 
@@ -72,6 +73,13 @@ const TABLE_FIELD_LABELS = {
   parent_ar_systems_id: 'Родитель',
   ar_system_hosting_types_id: 'Тип хостинга',
   ar_system_owners_id: 'Функциональная вертикаль',
+  ar_system_criticalities_id: 'Критичность ИС',
+  rto_hours: 'RTO, ч',
+  rpo_hours: 'RPO, ч',
+  sla_availability_pct: 'Доступность по SLA, %',
+  backup_configured: 'Резервное копирование настроено',
+  last_restore_test_date: 'Дата последнего теста восстановления',
+  downtime_consequences: 'Последствия простоя',
   external_system: 'Внешняя система',
   radar_include_flag: 'В техрадаре',
   domestic_flag: 'Отечественное',

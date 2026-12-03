@@ -43,6 +43,7 @@
         </option>
       </select>
       <select v-else-if="applyField && applyField.type === 'bool'" v-model="applyValue" class="bar-select">
+        <option v-if="applyField.nullable" value="">— (пусто)</option>
         <option value="false">Нет</option>
         <option value="true">Да</option>
       </select>
@@ -51,6 +52,14 @@
         v-model="applyValue"
         class="bar-input"
         type="date"
+      />
+      <input
+        v-else-if="applyField && applyField.type === 'number'"
+        v-model="applyValue"
+        class="bar-input"
+        type="text"
+        inputmode="decimal"
+        placeholder="число"
       />
       <input
         v-else-if="applyField"
@@ -136,6 +145,7 @@ function kindLabel(field) {
   if (field.type === 'ref') return 'список'
   if (field.type === 'bool') return 'Да/Нет'
   if (field.type === 'date') return 'дата'
+  if (field.type === 'number') return 'число'
   if (field.type === 'textarea') return 'текст'
   return 'текст'
 }
@@ -153,7 +163,11 @@ function apply() {
   const raw = applyValue.value
   let value = raw
   if (field.type === 'ref') value = raw === '' ? null : Number(raw)
-  else if (field.type === 'bool') value = raw === 'true'
+  else if (field.type === 'bool') value = raw === '' ? null : raw === 'true'
+  else if (field.type === 'number') {
+    // Десятичная запятая допустима; ошибки диапазона проверит сервер (issue #156).
+    value = raw === '' ? null : Number(String(raw).trim().replace(',', '.'))
+  }
   emit('apply', { fieldKey: field.key, value })
 }
 </script>

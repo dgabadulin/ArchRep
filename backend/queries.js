@@ -18,11 +18,31 @@ const INTERFACE_TYPES_COLUMNS = `
             WHERE silt.ar_systems_id = s.id
           ), '[]'::jsonb) AS interface_type_ids`;
 
+/**
+ * Срез «Непрерывность ИС» (issue #156): критичность для бизнеса + целевые показатели
+ * восстановления. `numeric` в node-pg приходит строкой — приводим к float8, чтобы форма
+ * и реестр получали число; дату отдаём строкой ГГГГ-ММ-ДД (не зависит от таймзоны и DateStyle).
+ */
+const SYSTEM_CONTINUITY_COLUMNS = `
+        , s.ar_system_criticalities_id
+        , sc.name AS criticality
+        , s.rto_hours::float8 AS rto_hours
+        , s.rpo_hours::float8 AS rpo_hours
+        , s.sla_availability_pct::float8 AS sla_availability_pct
+        , s.backup_configured
+        , to_char(s.last_restore_test_date, 'YYYY-MM-DD') AS last_restore_test_date
+        , s.downtime_consequences`;
+
+/** Присоединение справочника «Критичность ИС» — обязательное для колонок выше. */
+const SYSTEM_CRITICALITY_JOIN = `
+        LEFT JOIN archrep.ar_system_criticalities sc ON sc.id = s.ar_system_criticalities_id`;
+
 module.exports = {
     systems_select: `
         SELECT
           s.id
         , s.code
+        ${SYSTEM_CONTINUITY_COLUMNS}
         ,  s.name
         , s.fullname
         , parent.name AS parent_name
@@ -61,10 +81,12 @@ module.exports = {
         LEFT JOIN archrep.ar_system_hosting_types sht ON s.ar_system_hosting_types_id = sht.id
         LEFT JOIN archrep.ar_employees it_e ON s.it_lead_employee_id = it_e.id
         LEFT JOIN archrep.ar_employees bl_e ON s.business_lead_employee_id = bl_e.id
+        ${SYSTEM_CRITICALITY_JOIN}
         order by s.name
     `,
     systems_select_search: `
         SELECT
+        ${SYSTEM_CONTINUITY_COLUMNS}
           s.id, s.code, s.name, s.fullname, parent.name AS parent_name, ss.name as status,
           vnd.name vendor, supl.name supplier, supp.name supporter, s.description,
           so.name owner, sht.name hosting, s.comment, s.technologies, s.external_system,
@@ -85,12 +107,14 @@ module.exports = {
         LEFT JOIN archrep.ar_system_hosting_types sht ON s.ar_system_hosting_types_id = sht.id
         LEFT JOIN archrep.ar_employees it_e ON s.it_lead_employee_id = it_e.id
         LEFT JOIN archrep.ar_employees bl_e ON s.business_lead_employee_id = bl_e.id
+        ${SYSTEM_CRITICALITY_JOIN}
         WHERE (s.code ILIKE $1 OR s.name ILIKE $1 OR COALESCE(s.fullname,'') ILIKE $1 OR COALESCE(parent.name,'') ILIKE $1
           OR COALESCE(ss.name,'') ILIKE $1 OR COALESCE(vnd.name,'') ILIKE $1 OR COALESCE(supl.name,'') ILIKE $1
           OR COALESCE(supp.name,'') ILIKE $1 OR COALESCE(s.description,'') ILIKE $1 OR COALESCE(so.name,'') ILIKE $1 OR COALESCE(sht.name,'') ILIKE $1
           OR COALESCE(s.comment,'') ILIKE $1 OR COALESCE(s.technologies,'') ILIKE $1
           OR COALESCE(it_e.full_name,'') ILIKE $1 OR COALESCE(bl_e.full_name,'') ILIKE $1
           OR COALESCE((SELECT ou.name FROM archrep.ar_organization_units ou WHERE ou.id = s.owner_ar_organization_units_id),'') ILIKE $1
+          OR COALESCE(sc.name,'') ILIKE $1 OR COALESCE(s.downtime_consequences,'') ILIKE $1
           OR EXISTS (
             SELECT 1 FROM archrep.ar_system_interface_type_links silt
             JOIN archrep.ar_system_interface_types sit ON sit.id = silt.ar_system_interface_types_id
@@ -99,7 +123,9 @@ module.exports = {
         ORDER BY s.name
     `,
     systems_get: `
-        SELECT s.id, s.code, s.name, s.fullname, parent.name AS parent_name, ss.name as status,
+        SELECT
+        ${SYSTEM_CONTINUITY_COLUMNS}
+        s.id, s.code, s.name, s.fullname, parent.name AS parent_name, ss.name as status,
           vnd.name vendor, supl.name supplier, supp.name supporter, s.description,
           so.name owner, sht.name hosting, s.comment, s.technologies, s.external_system,
           s.parent_ar_systems_id, s.ar_system_statuses_id, s.vendor_ar_partners_id, s.supplier_ar_partners_id,
@@ -119,10 +145,13 @@ module.exports = {
         LEFT JOIN archrep.ar_system_hosting_types sht ON s.ar_system_hosting_types_id = sht.id
         LEFT JOIN archrep.ar_employees it_e ON s.it_lead_employee_id = it_e.id
         LEFT JOIN archrep.ar_employees bl_e ON s.business_lead_employee_id = bl_e.id
+        ${SYSTEM_CRITICALITY_JOIN}
         WHERE s.id = $1
     `,
     systems_get_by_code: `
-        SELECT s.id, s.code, s.name, s.fullname, parent.name AS parent_name, ss.name as status,
+        SELECT
+        ${SYSTEM_CONTINUITY_COLUMNS}
+        s.id, s.code, s.name, s.fullname, parent.name AS parent_name, ss.name as status,
           vnd.name vendor, supl.name supplier, supp.name supporter, s.description,
           so.name owner, sht.name hosting, s.comment, s.technologies, s.external_system,
           s.parent_ar_systems_id, s.ar_system_statuses_id, s.vendor_ar_partners_id, s.supplier_ar_partners_id,
@@ -142,6 +171,7 @@ module.exports = {
         LEFT JOIN archrep.ar_system_hosting_types sht ON s.ar_system_hosting_types_id = sht.id
         LEFT JOIN archrep.ar_employees it_e ON s.it_lead_employee_id = it_e.id
         LEFT JOIN archrep.ar_employees bl_e ON s.business_lead_employee_id = bl_e.id
+        ${SYSTEM_CRITICALITY_JOIN}
         WHERE s.code = $1
     `,
     parent_systems_select: `
@@ -232,7 +262,14 @@ module.exports = {
     it_lead_employee_id,
     business_lead_employee_id,
     owner_ar_organization_units_id,
-    ar_system_owners_id
+    ar_system_owners_id,
+    ar_system_criticalities_id,
+    rto_hours,
+    rpo_hours,
+    sla_availability_pct,
+    backup_configured,
+    last_restore_test_date,
+    downtime_consequences
   ) VALUES (
     $1, $2, $3, NULLIF($4, '')::BIGINT, NULLIF($5, '')::BIGINT,
     NULLIF($6, '')::BIGINT, NULLIF($7, '')::BIGINT, NULLIF($8, '')::BIGINT,
@@ -242,7 +279,14 @@ module.exports = {
     NULLIF($14, '')::BIGINT,
     NULLIF($15, '')::BIGINT,
     NULLIF($16, '')::BIGINT,
-    NULLIF($17, '')::BIGINT
+    NULLIF($17, '')::BIGINT,
+    NULLIF($18, '')::BIGINT,
+    $19::numeric,
+    $20::numeric,
+    $21::numeric,
+    $22::boolean,
+    NULLIF($23, '')::date,
+    $24
   )
   RETURNING id
 `,
@@ -341,6 +385,31 @@ module.exports = {
     INSERT INTO archrep.ar_system_interface_type_links (ar_systems_id, ar_system_interface_types_id)
     SELECT $1::BIGINT, unnest($2::BIGINT[])
     ON CONFLICT (ar_systems_id, ar_system_interface_types_id) DO NOTHING`,
+
+  // --- Критичность ИС (issue #156): справочник для карточки системы и «Справочников» ---
+  system_criticalities_select: `
+    SELECT id, code, name, description, sort_order
+    FROM archrep.ar_system_criticalities
+    ORDER BY sort_order, id`,
+  system_criticalities_select_search: `
+    SELECT id, code, name, description, sort_order
+    FROM archrep.ar_system_criticalities
+    WHERE code ILIKE $1 OR name ILIKE $1 OR COALESCE(description, '') ILIKE $1
+    ORDER BY sort_order, id`,
+  system_criticalities_insert: `
+    INSERT INTO archrep.ar_system_criticalities (code, name, description, sort_order)
+    VALUES ($1, $2, NULLIF($3, ''), COALESCE($4, 100)::int)
+    RETURNING id, code, name, description, sort_order`,
+  system_criticalities_update: `
+    UPDATE archrep.ar_system_criticalities
+    SET code = $2, name = $3, description = NULLIF($4, ''), sort_order = COALESCE($5, 100)::int
+    WHERE id = $1
+    RETURNING id, code, name, description, sort_order`,
+  system_criticalities_delete: `DELETE FROM archrep.ar_system_criticalities WHERE id = $1`,
+  system_criticalities_get: `
+    SELECT id, code, name, description, sort_order
+    FROM archrep.ar_system_criticalities
+    WHERE id = $1`,
 
   // --- Technologies ---
   technologies_select: `

@@ -13,14 +13,19 @@
       <Columns3 :size="18" aria-hidden="true" />
     </button>
     <div v-if="open" class="col-picker-dropdown">
-      <label v-for="col in columns" :key="col.key" class="col-picker-item">
-        <input
-          type="checkbox"
-          :checked="visibleCols.includes(col.key)"
-          @change="$emit('toggle-col', col.key)"
-        />
-        {{ col.label || col.key }}
-      </label>
+      <p class="col-picker-hint">
+        Видимо {{ visibleCols.length }} из {{ pickerColumns.length }}
+      </p>
+      <div class="col-picker-grid">
+        <label v-for="col in pickerColumns" :key="col.key" class="col-picker-item">
+          <input
+            type="checkbox"
+            :checked="visibleCols.includes(col.key)"
+            @change="$emit('toggle-col', col.key)"
+          />
+          <span class="col-picker-label">{{ col.label || col.key }}</span>
+        </label>
+      </div>
     </div>
   </div>
 </template>
@@ -31,6 +36,10 @@
  *
  * Вариант 2 панели действий: это иконка-настройка 36×36 (не текстовая кнопка),
  * с активным состоянием, если часть колонок скрыта. Название — в `aria-label`/`title`.
+ *
+ * Список колонок — в два столбца с внутренним скроллом: в реестрах с десятками полей
+ * (Каталог ИС, issue #156) одностолбцовый список упирался в низ экрана.
+ * Колонка `actions` в списке не показывается — служебную ссылку «Изменить» не скрываем.
  */
 import { computed } from 'vue'
 import { Columns3 } from 'lucide-vue-next'
@@ -43,6 +52,8 @@ const props = defineProps({
 })
 
 defineEmits(['toggle', 'close', 'toggle-col'])
+
+const pickerColumns = computed(() => props.columns.filter((col) => col.key !== 'actions'))
 
 const hiddenCount = computed(() =>
   props.columns.filter((col) => col.key !== 'actions' && !props.visibleCols.includes(col.key)).length,
@@ -94,9 +105,23 @@ const buttonLabel = computed(() =>
   border: 1px solid var(--ar-border);
   border-radius: var(--ar-radius-sm);
   box-shadow: var(--ar-shadow-card);
-  padding: 0.5rem;
-  min-width: 180px;
+  padding: 0.5rem 0.7rem;
+  min-width: 260px;
+  max-width: min(640px, calc(100vw - 2rem));
   z-index: 50;
+}
+.col-picker-hint {
+  margin: 0 0 0.35rem;
+  font-size: 0.78rem;
+  color: var(--ar-muted);
+}
+/* Два столбца + внутренний скролл: длинный список колонок не упирается в низ экрана. */
+.col-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.1rem 1.1rem;
+  max-height: min(60vh, 420px);
+  overflow: auto;
 }
 .col-picker-item {
   display: flex;
@@ -105,7 +130,15 @@ const buttonLabel = computed(() =>
   padding: 0.35rem 0;
   cursor: pointer;
   font-size: 0.9rem;
-  white-space: nowrap;
+}
+.col-picker-label {
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 720px) {
+  .col-picker-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>
 

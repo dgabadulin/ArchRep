@@ -78,6 +78,20 @@ const SYSTEM_FIELDS = [
   },
   { key: 'description', label: 'Описание', column: 'description', type: 'textarea' },
   { key: 'comment', label: 'Примечание', column: 'comment', type: 'textarea' },
+  // Непрерывность ИС (issue #156): классификатор + целевые показатели восстановления.
+  {
+    key: 'criticality', label: 'Критичность ИС', column: 'ar_system_criticalities_id', type: 'ref',
+    refTable: 'archrep.ar_system_criticalities', optionsPath: '/api/system-criticalities', optionLabel: 'name',
+  },
+  { key: 'rto_hours', label: 'RTO, ч', column: 'rto_hours', type: 'number', min: 0, max: 9999.99 },
+  { key: 'rpo_hours', label: 'RPO, ч', column: 'rpo_hours', type: 'number', min: 0, max: 9999.99 },
+  { key: 'sla_availability_pct', label: 'SLA, %', column: 'sla_availability_pct', type: 'number', min: 0, max: 100 },
+  {
+    key: 'backup_configured', label: 'Резервное копирование', column: 'backup_configured',
+    type: 'bool', nullable: true,
+  },
+  { key: 'last_restore_test_date', label: 'Тест восстановления', column: 'last_restore_test_date', type: 'date' },
+  { key: 'downtime_consequences', label: 'Последствия простоя', column: 'downtime_consequences', type: 'textarea' },
 ];
 
 /**
@@ -115,6 +129,9 @@ function publicField(field) {
   if (field.optionLabel) out.optionLabel = field.optionLabel;
   if (field.optionFilter) out.optionFilter = field.optionFilter;
   if (field.search) out.search = true;
+  if (field.nullable) out.nullable = true;
+  if (field.min != null) out.min = field.min;
+  if (field.max != null) out.max = field.max;
   return out;
 }
 
@@ -144,9 +161,26 @@ function fieldByColumn(reg, column) {
  */
 function normalizeValue(field, raw) {
   if (field.type === 'bool') {
+    // «Не заполнено» допустимо только там, где колонка nullable (`backup_configured`, issue #156).
+    if (raw == null || raw === '') {
+      if (field.required) return { error: `«${field.label}»: обязательное поле` };
+      if (field.nullable) return { value: null };
+    }
     if (raw === true || raw === 'true') return { value: true };
     if (raw === false || raw === 'false') return { value: false };
     return { error: `«${field.label}»: ожидается Да/Нет` };
+  }
+  if (field.type === 'number') {
+    if (raw == null || raw === '') {
+      if (field.required) return { error: `«${field.label}»: обязательное поле` };
+      return { value: null };
+    }
+    const normalized = typeof raw === 'string' ? raw.trim().replace(/\s/g, '').replace(',', '.') : raw;
+    const num = Number(normalized);
+    if (!Number.isFinite(num)) return { error: `«${field.label}»: ожидается число` };
+    if (field.min != null && num < field.min) return { error: `«${field.label}»: не меньше ${field.min}` };
+    if (field.max != null && num > field.max) return { error: `«${field.label}»: не больше ${field.max}` };
+    return { value: Math.round(num * 100) / 100 };
   }
   if (field.type === 'ref') {
     if (raw == null || raw === '') {

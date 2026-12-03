@@ -2,6 +2,8 @@
  * Импорт: system (+ модули через parent). Технологии/интеграции на вкладках — вне плоского импорта.
  * Ключ — code (ручной). «Организация-владелец» (issue #126) импортируется по названию
  * организации (категория ОУ «Организация»); направление (owner) по-прежнему не пишется.
+ * «Непрерывность ИС» (issue #156): критичность по названию, RTO/RPO/SLA, резервное
+ * копирование, дата теста восстановления и последствия простоя — template_version 4.
  */
 const {
   makeCatalog,
@@ -15,6 +17,8 @@ const {
   resolveInterfaceTypeIds,
   syncSystemInterfaceTypes,
 } = require('../systemInterfaceTypes');
+const { continuityPatch, continuityInsertValues } = require('../systemContinuity');
+const { updateStatement } = require('../registryBulk');
 
 const catalog = makeCatalog(
   [
@@ -35,6 +39,14 @@ const catalog = makeCatalog(
     { field: 'business_lead_employee_name', label: 'Владелец системы (бизнес)', zone: 'left', kind: 'ref' },
     { field: 'description', label: 'Описание', zone: 'left' },
     { field: 'comment', label: 'Примечание', zone: 'left' },
+    // Непрерывность ИС (issue #156), template_version 4.
+    { field: 'criticality_name', label: 'Критичность ИС', zone: 'left', kind: 'ref' },
+    { field: 'rto_hours', label: 'RTO, ч', zone: 'left' },
+    { field: 'rpo_hours', label: 'RPO, ч', zone: 'left' },
+    { field: 'sla_availability_pct', label: 'Доступность по SLA, %', zone: 'left' },
+    { field: 'backup_configured', label: 'Резервное копирование настроено', zone: 'left', kind: 'bool' },
+    { field: 'last_restore_test_date', label: 'Дата последнего теста восстановления', zone: 'left' },
+    { field: 'downtime_consequences', label: 'Последствия простоя', zone: 'left' },
     { field: 'parent_ar_systems_id', label: 'ID родительской системы', zone: 'right' },
     { field: 'ar_system_statuses_id', label: 'ID статуса', zone: 'right' },
     { field: 'owner_ar_organization_units_id', label: 'ID организации-владельца', zone: 'right' },
@@ -45,9 +57,10 @@ const catalog = makeCatalog(
     { field: 'interface_type_ids', label: 'ID типов интерфейса', zone: 'right' },
     { field: 'it_lead_employee_id', label: 'ID ответственного от ИТ', zone: 'right' },
     { field: 'business_lead_employee_id', label: 'ID владельца системы (бизнес)', zone: 'right' },
+    { field: 'ar_system_criticalities_id', label: 'ID критичности', zone: 'right' },
   ],
   'system',
-  3
+  4
 );
 
 function fieldValueFromRow(row, field) {
@@ -59,6 +72,10 @@ function fieldValueFromRow(row, field) {
   if (field === 'supporter_name') return row.supporter || '';
   if (field === 'hosting_name') return row.hosting || '';
   if (field === 'interface_types') return row.interface_types || '';
+  if (field === 'criticality_name') return row.criticality || '';
+  if (field === 'backup_configured') {
+    return row.backup_configured == null ? '' : (row.backup_configured ? 'да' : 'нет');
+  }
   if (field === 'interface_type_ids') {
     return Array.isArray(row.interface_type_ids) ? row.interface_type_ids.join('; ') : row.interface_type_ids || '';
   }
@@ -67,7 +84,7 @@ function fieldValueFromRow(row, field) {
 }
 
 async function loadRefs(db, queries) {
-  const [systems, statuses, partners, hosting, interfaceTypes, employees, organizations] = await Promise.all([
+  const [systems, statuses, partners, hosting, interfaceTypes, employees, organizations, criticalities] = await Promise.all([
     db.query(queries.systems_select_for_import_labels),
     db.query(queries.system_statuses_select),
     db.query(queries.partners_select),
@@ -75,6 +92,7 @@ async function loadRefs(db, queries) {
     db.query(queries.system_interface_types_select),
     db.query(queries.employees_select),
     db.query(queries.organization_units_org_select),
+    db.query(queries.system_criticalities_select),
   ]);
   return {
     systems: buildNameIndex(systems.rows, (r) => r.import_label),
@@ -84,6 +102,7 @@ async function loadRefs(db, queries) {
     interfaceTypes: buildNameIndex(interfaceTypes.rows, (r) => r.name),
     employees: buildNameIndex(employees.rows, (r) => r.full_name),
     organizations: buildNameIndex(organizations.rows, (r) => r.name),
+    criticalities: buildNameIndex(criticalities.rows, (r) => r.name),
     _raw: {
       systems: systems.rows,
       statuses: statuses.rows,
@@ -92,6 +111,7 @@ async function loadRefs(db, queries) {
       interfaceTypes: interfaceTypes.rows,
       employees: employees.rows,
       organizations: organizations.rows,
+      criticalities: criticalities.rows,
     },
   };
 }
@@ -127,6 +147,12 @@ async function loadRefSheetData(db, queries) {
       rows: refs._raw.organizations,
       nameFn: (r) => r.name,
       field: 'owner_organization_name',
+    },
+    {
+      sheetName: 'Справочник_критичность_ИС',
+      rows: refs._raw.criticalities,
+      nameFn: (r) => r.name,
+      field: 'criticality_name',
     },
   ];
 }
@@ -174,6 +200,10 @@ function resolveIds(f, refs, base = {}) {
     const hit = resolveOptional(refs.employees, f.business_lead_employee_name, 'Владелец системы (бизнес)');
     out.business_lead_employee_id = hit ? hit.id : null;
   }
+  if (f.criticality_name) {
+    const hit = resolveOptional(refs.criticalities, f.criticality_name, 'Критичность ИС');
+    out.ar_system_criticalities_id = hit ? hit.id : null;
+  }
   return out;
 }
 
@@ -190,6 +220,12 @@ async function create(db, ctx, f, refs) {
     owner_ar_organization_units_id: null,
   });
   const external = f.external_system ? parseBool(f.external_system, false) : false;
+  // Непрерывность ИС (issue #156): «сырой» ID критичности из правой зоны шаблона не читаем —
+  // источник истины для импорта — название в левой зоне (как у остальных справочников).
+  const continuity = continuityInsertValues({
+    ...f,
+    ar_system_criticalities_id: ids.ar_system_criticalities_id,
+  });
   const inserted = await db.query(ctx.queries.systems_insert, [
     f.code.trim(),
     f.name,
@@ -210,6 +246,7 @@ async function create(db, ctx, f, refs) {
     // Функциональная вертикаль (ar_system_owners_id) в плоский импорт не входит — не затираем:
     // при создании её ещё нет, при обновлении значение сохраняется из existing (см. update()).
     null,
+    ...continuity,
   ]);
   // Типы интерфейса (issue #129): связь M:N — отдельная таблица, синхронизируем после вставки шапки.
   const systemId = inserted.rows[0] && inserted.rows[0].id;
@@ -270,6 +307,18 @@ async function update(db, ctx, existing, f, refs) {
   if (f.interface_types) {
     const typeIds = resolveInterfaceTypeIds(parseInterfaceTypeNames(f.interface_types), refs.interfaceTypes);
     await syncSystemInterfaceTypes(db, ctx.queries, existing.id, typeIds);
+  }
+  // Непрерывность ИС (issue #156): частичный UPDATE только по заполненным ячейкам.
+  // «Сырой» ID критичности из правой зоны шаблона игнорируется — источник истины — название.
+  const continuitySource = { ...f };
+  delete continuitySource.ar_system_criticalities_id;
+  if (String(f.criticality_name || '').trim()) {
+    continuitySource.ar_system_criticalities_id = merged.ar_system_criticalities_id;
+  }
+  const continuity = continuityPatch(continuitySource, { skipEmpty: true });
+  if (Object.keys(continuity).length) {
+    const stmt = updateStatement('archrep.ar_systems', continuity, existing.id);
+    await db.query(stmt.text, stmt.values);
   }
 }
 

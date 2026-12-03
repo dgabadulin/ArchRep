@@ -88,6 +88,30 @@
         </table>
         <p v-if="interfaceTypes.length === 0" class="empty">Нет записей</p>
       </template>
+      <!-- Критичность ИС (issue #156) -->
+      <template v-else-if="activeTab === 'criticalities'">
+        <div class="table-actions">
+          <button v-if="canMutateActive" type="button" class="btn btn-sm btn-primary" @click="openCriticalityForm()">Добавить</button>
+          <button type="button" class="btn btn-sm btn-excel" :disabled="excelLoading" @click="exportExcel">Экспорт в Excel</button>
+        </div>
+        <table class="table">
+          <thead><tr><th>ID</th><th>Код</th><th>Наименование</th><th>Описание</th><th>Порядок</th><th></th></tr></thead>
+          <tbody>
+            <tr v-for="r in criticalities" :key="r.id">
+              <td>{{ r.id }}</td>
+              <td>{{ r.code }}</td>
+              <td>{{ r.name }}</td>
+              <td>{{ r.description ?? '—' }}</td>
+              <td>{{ r.sort_order }}</td>
+              <td>
+                <button type="button" class="btn-link" @click="openCriticalityForm(r)">{{ canMutateActive ? 'Изменить' : 'Открыть' }}</button>
+                <button v-if="canMutateActive" type="button" class="btn-link danger" @click="deleteCriticality(r.id)">Удалить</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+        <p v-if="criticalities.length === 0" class="empty">Нет записей</p>
+      </template>
       <!-- Owners -->
       <template v-else-if="activeTab === 'owners'">
         <div class="table-actions">
@@ -700,6 +724,21 @@
         </div>
       </div>
     </div>
+    <div v-if="criticalityForm" class="modal-overlay">
+      <div class="modal">
+        <h3>{{ criticalityForm.id ? 'Изменить критичность ИС' : 'Новый класс критичности ИС' }}</h3>
+        <fieldset class="form-fieldset" :disabled="!canMutateActive">
+        <div class="form-row"><label>Код <span class="req">*</span></label><input v-model="criticalityForm.code" placeholder="business_critical" /></div>
+        <div class="form-row"><label>Наименование <span class="req">*</span></label><input v-model="criticalityForm.name" placeholder="Business critical" /></div>
+        <div class="form-row"><label>Описание</label><input v-model="criticalityForm.description" placeholder="Какие системы попадают в класс" /></div>
+        <div class="form-row"><label>Порядок</label><input v-model="criticalityForm.sort_order" type="number" min="0" step="10" /></div>
+        </fieldset>
+        <div class="modal-actions">
+          <button v-if="canMutateActive" type="button" class="btn btn-primary" @click="saveCriticality">Сохранить</button>
+          <button type="button" class="btn btn-secondary" @click="criticalityForm = null">{{ canMutateActive ? 'Отмена' : 'Закрыть' }}</button>
+        </div>
+      </div>
+    </div>
     <div v-if="ownerForm" class="modal-overlay">
       <div class="modal">
         <h3>{{ ownerForm.id ? 'Изменить функциональную вертикаль' : 'Новая функциональная вертикаль' }}</h3>
@@ -1097,6 +1136,7 @@ const tabs = [
   { id: 'statuses', label: 'Статусы систем' },
   { id: 'hosting', label: 'Типы хостинга' },
   { id: 'interfaceTypes', label: 'Типы интерфейса ИС' },
+  { id: 'criticalities', label: 'Критичность ИС' },
   { id: 'systemAssignments', label: 'Назначения систем' },
   { id: 'classificators', label: 'Классификаторы' },
   { id: 'owners', label: 'Функциональные вертикали' },
@@ -1135,6 +1175,8 @@ const statuses = ref([])
 const hostingTypes = ref([])
 /** Типы интерфейса ИС (issue #129): справочник с кодом и описанием. */
 const interfaceTypes = ref([])
+/** Критичность ИС (issue #156): справочник классов критичности с порядком сортировки. */
+const criticalities = ref([])
 const owners = ref([])
 const vendors = ref([])
 const employees = ref([])
@@ -1158,6 +1200,7 @@ const businessServiceStatuses = ref([])
 const statusForm = ref(null)
 const hostingForm = ref(null)
 const interfaceTypeForm = ref(null)
+const criticalityForm = ref(null)
 const ownerForm = ref(null)
 const vendorForm = ref(null)
 const employeeForm = ref(null)
@@ -1315,6 +1358,7 @@ async function loadTab() {
     if (activeTab.value === 'statuses') statuses.value = await api.getSystemStatuses(q)
     else if (activeTab.value === 'hosting') hostingTypes.value = await api.getHostingTypes(q)
     else if (activeTab.value === 'interfaceTypes') interfaceTypes.value = await api.getSystemInterfaceTypes(q)
+    else if (activeTab.value === 'criticalities') criticalities.value = await api.getSystemCriticalities(q)
     else if (activeTab.value === 'owners') owners.value = await api.getOwners(q)
     else if (activeTab.value === 'vendors') vendors.value = await api.getPartners(q)
     else if (activeTab.value === 'employees') employees.value = await api.getEmployees(q)
@@ -1364,6 +1408,7 @@ async function exportExcel() {
     if (activeTab.value === 'statuses') blob = await api.getSystemStatuses(q)
     else if (activeTab.value === 'hosting') blob = await api.getHostingTypes(q)
     else if (activeTab.value === 'interfaceTypes') blob = await api.getSystemInterfaceTypes(q)
+    else if (activeTab.value === 'criticalities') blob = await api.getSystemCriticalities(q)
     else if (activeTab.value === 'owners') blob = await api.getOwners(q)
     else if (activeTab.value === 'vendors') blob = await api.getPartners(q)
     else if (activeTab.value === 'employees') blob = await api.getEmployees(q)
@@ -1393,6 +1438,18 @@ function openInterfaceTypeForm(r) {
   interfaceTypeForm.value = r
     ? { id: r.id, code: r.code ?? '', name: r.name ?? '', description: r.description ?? '' }
     : { code: '', name: '', description: '' }
+}
+/** Критичность ИС (issue #156): код, наименование, описание и порядок сортировки. */
+function openCriticalityForm(r) {
+  criticalityForm.value = r
+    ? {
+      id: r.id,
+      code: r.code ?? '',
+      name: r.name ?? '',
+      description: r.description ?? '',
+      sort_order: r.sort_order ?? 100,
+    }
+    : { code: '', name: '', description: '', sort_order: 100 }
 }
 function openOwnerForm(r) { ownerForm.value = r ? { id: r.id, name: r.name, leader: r.leader ?? '', extra_classification1: r.extra_classification1 ?? '' } : { name: '', leader: '', extra_classification1: '' } }
 function openVendorForm(r) { vendorForm.value = r ? { id: r.id, name: r.name } : { name: '' } }
@@ -1606,6 +1663,22 @@ async function saveInterfaceType() {
     await loadTab()
   } catch (e) { alert(e.message || 'Ошибка') }
 }
+/** Критичность ИС (issue #156): `sort_order` уходит числом, пустое значение — 100 на сервере. */
+async function saveCriticality() {
+  if (!criticalityForm.value?.code?.trim() || !criticalityForm.value?.name) return
+  try {
+    const payload = {
+      code: criticalityForm.value.code.trim(),
+      name: criticalityForm.value.name,
+      description: criticalityForm.value.description,
+      sort_order: criticalityForm.value.sort_order === '' ? null : Number(criticalityForm.value.sort_order),
+    }
+    if (criticalityForm.value.id) await api.updateSystemCriticality(criticalityForm.value.id, payload)
+    else await api.createSystemCriticality(payload)
+    criticalityForm.value = null
+    await loadTab()
+  } catch (e) { alert(e.message || 'Ошибка') }
+}
 async function saveOwner() {
   if (!ownerForm.value?.name) return
   try {
@@ -1772,6 +1845,14 @@ async function deleteInterfaceType(id) {
   if (!confirm('Удалить тип интерфейса?')) return
   try {
     await api.deleteSystemInterfaceType(id)
+    await loadTab()
+  } catch (e) { alert(e.message || 'Ошибка') }
+}
+/** Критичность ИС (issue #156): используемый класс удалить нельзя — сервер отвечает 409. */
+async function deleteCriticality(id) {
+  if (!confirm('Удалить класс критичности?')) return
+  try {
+    await api.deleteSystemCriticality(id)
     await loadTab()
   } catch (e) { alert(e.message || 'Ошибка') }
 }

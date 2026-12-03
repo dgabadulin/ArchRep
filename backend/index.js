@@ -30,7 +30,7 @@ const { buildTargetArchitectureMatrix } = require('./targetArchitectureMatrix');
 const { buildMxfile, mergeMxfileWithData } = require('./incrementDiagram');
 const { formatSysFuncComment } = require('./sysFuncMarkers');
 const { HttpError, withTransaction, sendTransactionError } = require('./dbTx');
-const { getRegistryFields, applyBulkUpdates } = require('./registryBulk');
+const { getRegistryFields, applyBulkUpdates, updateStatement } = require('./registryBulk');
 const { installAuditedPool } = require('./audit/pool');
 const { runWithAuditContext, newId } = require('./audit/context');
 const { createAuditRouter } = require('./audit/routes');
@@ -38,6 +38,7 @@ const {
   normalizeInterfaceTypeIds,
   syncSystemInterfaceTypes,
 } = require('./systemInterfaceTypes');
+const { continuityPatch, continuityInsertValues } = require('./systemContinuity');
 const {
   normalizeIncrementPayload,
   mergeAppliedHeader,
@@ -551,6 +552,14 @@ app.put('/api/update-ar-systems/:id', async (req, res) => {
   if (!code || !name) {
     return res.status(400).json({ error: 'Missing required fields: code or name' });
   }
+  // Непрерывность ИС (issue #156): пишутся только присланные ключи — старый клиент,
+  // не знающий о полях, их не затирает. Ошибка значения → 400 до открытия транзакции.
+  let continuity;
+  try {
+    continuity = continuityPatch(b);
+  } catch (err) {
+    return res.status(err.statusCode || 400).json({ error: err.message });
+  }
   try {
     const row = await withTransaction(pool, async (client, stage) => {
       stage('update-system');
@@ -581,6 +590,12 @@ app.put('/api/update-ar-systems/:id', async (req, res) => {
         stage('sync-interface-types');
         const ids = normalizeInterfaceTypeIds(interface_type_ids);
         await syncSystemInterfaceTypes(client, queries, id, ids);
+      }
+      // Поля непрерывности — отдельным частичным UPDATE в той же транзакции (issue #156).
+      if (Object.keys(continuity).length) {
+        stage('update-continuity');
+        const stmt = updateStatement('archrep.ar_systems', continuity, id);
+        await client.query(stmt.text, stmt.values);
       }
       stage('reload-system');
       const fresh = await client.query(queries.systems_get, [id]);
@@ -666,6 +681,13 @@ app.post('/api/add-ar-systems', async (req, res) => {
     if (!code || !name) {
       return res.status(400).json({ error: 'Fields "code" and "name" are required' });
     }
+    // Непрерывность ИС (issue #156): значения полей карточки для INSERT (отсутствующие — NULL).
+    let continuity;
+    try {
+      continuity = continuityInsertValues(b);
+    } catch (err) {
+      return res.status(err.statusCode || 400).json({ error: err.message });
+    }
     const createdId = await withTransaction(pool, async (client, stage) => {
       stage('insert-system');
       const result = await client.query(queries.systems_insert, [
@@ -686,6 +708,7 @@ app.post('/api/add-ar-systems', async (req, res) => {
         pgParam(business_lead_employee_id),
         pgParam(owner_ar_organization_units_id),
         pgParam(ar_system_owners_id),
+        ...continuity,
       ]);
       const newId = result.rows[0].id;
       const ids = normalizeInterfaceTypeIds(interface_type_ids);
@@ -765,6 +788,28 @@ app.get('/api/system-interface-types', async (req, res) => {
     if (excel) {
       const buf = buildExcelBuffer(rows, 'Типы интерфейса');
       res.setHeader('Content-Disposition', 'attachment; filename=system-interface-types.xlsx');
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      return res.send(buf);
+    }
+    res.json(rows);
+  } catch (err) {
+    console.error('Database error:', err.stack);
+    res.status(500).send('Server error');
+  }
+});
+
+// Критичность ИС (issue #156): справочник для карточки системы и вкладки «Справочники».
+app.get('/api/system-criticalities', async (req, res) => {
+  try {
+    const search = (req.query.search || '').trim();
+    const excel = req.query.excel === '1' || req.query.excel === 'true';
+    const q = search ? queries.system_criticalities_select_search : queries.system_criticalities_select;
+    const params = search ? ['%' + search + '%'] : [];
+    const result = await pool.query(q, params);
+    const rows = result.rows;
+    if (excel) {
+      const buf = buildExcelBuffer(rows, 'Критичность ИС');
+      res.setHeader('Content-Disposition', 'attachment; filename=system-criticalities.xlsx');
       res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
       return res.send(buf);
     }
@@ -1082,6 +1127,82 @@ app.delete('/api/system-interface-types/:id', async (req, res) => {
     // RESTRICT: тип используется в карточках ИС — сначала снимаем связи
     if (err.code === '23503') {
       return res.status(409).json({ error: 'Тип интерфейса используется в карточках ИС — сначала снимите его в системах' });
+    }
+    console.error(err);
+    res.status(500).send('Server error');
+  }
+});
+
+// --- Критичность ИС CRUD (issue #156) ---
+/**
+ * Нормализовать `sort_order` справочника: пусто → NULL (в БД подставится 100).
+ * @param {unknown} raw
+ * @returns {number|null}
+ */
+function parseSortOrder(raw) {
+  if (raw == null || raw === '') return null;
+  const num = Number(String(raw).trim());
+  if (!Number.isInteger(num) || num < 0) {
+    throw new HttpError(400, 'Порядок сортировки: ожидается целое неотрицательное число');
+  }
+  return num;
+}
+
+app.post('/api/system-criticalities', async (req, res) => {
+  try {
+    const { code, name, description, sort_order } = req.body || {};
+    if (!code || !name) return res.status(400).json({ error: 'code and name required' });
+    const r = await pool.query(queries.system_criticalities_insert, [
+      String(code).trim(),
+      String(name).trim(),
+      description,
+      parseSortOrder(sort_order),
+    ]);
+    res.status(201).json(r.rows[0]);
+  } catch (err) {
+    if (err.statusCode) return res.status(err.statusCode).json({ error: err.message });
+    if (err.code === '23505') {
+      return res.status(409).json({ error: 'Класс критичности с таким кодом или наименованием уже существует' });
+    }
+    console.error(err);
+    res.status(500).json({ error: 'Failed to create' });
+  }
+});
+
+app.put('/api/system-criticalities/:id', async (req, res) => {
+  try {
+    const { code, name, description, sort_order } = req.body || {};
+    if (!code || !name) return res.status(400).json({ error: 'code and name required' });
+    const r = await pool.query(queries.system_criticalities_update, [
+      req.params.id,
+      String(code).trim(),
+      String(name).trim(),
+      description,
+      parseSortOrder(sort_order),
+    ]);
+    if (r.rowCount === 0) return res.status(404).json({ error: 'Not found' });
+    res.json(r.rows[0]);
+  } catch (err) {
+    if (err.statusCode) return res.status(err.statusCode).json({ error: err.message });
+    if (err.code === '23505') {
+      return res.status(409).json({ error: 'Класс критичности с таким кодом или наименованием уже существует' });
+    }
+    console.error(err);
+    res.status(500).send('Server error');
+  }
+});
+
+app.delete('/api/system-criticalities/:id', async (req, res) => {
+  try {
+    const r = await pool.query(queries.system_criticalities_delete, [req.params.id]);
+    if (r.rowCount === 0) return res.status(404).json({ error: 'Not found' });
+    res.status(204).send();
+  } catch (err) {
+    // RESTRICT: класс критичности используется в карточках ИС
+    if (err.code === '23503') {
+      return res.status(409).json({
+        error: 'Класс критичности используется в карточках ИС — сначала измените его в системах',
+      });
     }
     console.error(err);
     res.status(500).send('Server error');
@@ -1716,6 +1837,8 @@ async function createSystemFromNew(client, s) {
     s.business_lead_employee_id || null,
     s.owner_ar_organization_units_id || null,
     s.ar_system_owners_id || null,
+    // Непрерывность ИС (issue #156): из черновика заключения не заполняется.
+    null, null, null, null, null, null, null,
   ]);
   return r.rows[0].id;
 }

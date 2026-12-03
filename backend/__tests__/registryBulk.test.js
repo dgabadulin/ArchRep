@@ -75,6 +75,32 @@ test('значения: trim, обязательные, длина, типы', (
   assert.match(normalizeValue({ type: 'ref', label: 'Статус' }, 'abc').error, /некорректная ссылка/);
 });
 
+test('значения: числа (запятая, границы) и nullable-логическое (issue #156)', () => {
+  assert.deepEqual(normalizeValue({ type: 'number', label: 'RTO', min: 0, max: 9999.99 }, '2,5'), { value: 2.5 });
+  assert.deepEqual(normalizeValue({ type: 'number', label: 'RTO' }, 12.345), { value: 12.35 });
+  assert.deepEqual(normalizeValue({ type: 'number', label: 'SLA', min: 0, max: 100 }, ''), { value: null });
+  assert.match(normalizeValue({ type: 'number', label: 'SLA', min: 0, max: 100 }, '101').error, /не больше 100/);
+  assert.match(normalizeValue({ type: 'number', label: 'RTO' }, 'много').error, /ожидается число/);
+  assert.deepEqual(
+    normalizeValue({ type: 'bool', label: 'Резервное копирование', nullable: true }, ''),
+    { value: null },
+  );
+  // `external_system` — NOT NULL: пустое значение остаётся ошибкой (поведение не менялось).
+  assert.match(normalizeValue({ type: 'bool', label: 'Внешняя система' }, '').error, /Да\/Нет/);
+});
+
+test('каталог полей: непрерывность ИС в массовой правке (issue #156)', () => {
+  const byKey = new Map(getRegistryFields('system').fields.map((f) => [f.key, f]));
+  assert.equal(byKey.get('criticality').column, 'ar_system_criticalities_id');
+  assert.equal(byKey.get('criticality').optionsPath, '/api/system-criticalities');
+  assert.equal(byKey.get('rto_hours').type, 'number');
+  assert.equal(byKey.get('rpo_hours').type, 'number');
+  assert.equal(byKey.get('sla_availability_pct').max, 100);
+  assert.equal(byKey.get('backup_configured').nullable, true);
+  assert.equal(byKey.get('last_restore_test_date').type, 'date');
+  assert.equal(byKey.get('downtime_consequences').type, 'textarea');
+});
+
 test('ошибки значений уходят в rowErrors, валидные строки остаются в updates', () => {
   const { updates, rowErrors } = normalizeUpdates('system', [
     { id: 10, patch: { name: 'Новое имя', external_system: 'true' } },
