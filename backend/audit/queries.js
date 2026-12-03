@@ -15,9 +15,14 @@ function uuidOrNull(value) {
 function buildWhere(filters = {}) {
   const where = [];
   const params = [];
+  /**
+   * Один параметр на фрагмент: все `?` в нём заменяются на один и тот же `$n`
+   * (поиск сравнивает несколько колонок одним значением). Раньше заменялось только первое
+   * вхождение — в SQL оставался литерал `?` и Postgres отвечал 42601 (пустой журнал + 500).
+   */
   const add = (sql, value) => {
     params.push(value);
-    where.push(sql.replace('?', `$${params.length}`));
+    where.push(sql.replace(/\?/g, `$${params.length}`));
   };
 
   if (filters.from) add('changed_at >= ?::timestamptz', filters.from);
@@ -29,7 +34,14 @@ function buildWhere(filters = {}) {
   if (filters.source) add('source = ?', String(filters.source));
   const tx = uuidOrNull(filters.transaction_id);
   if (tx) add('transaction_id = ?::uuid', tx);
-  if (filters.search) add('(entity_code ILIKE ? OR actor_login ILIKE ?)', `%${filters.search}%`);
+  // Поиск: код сущности, логин и ФИО автора (пользователи ищут по фамилии).
+  const search = String(filters.search == null ? '' : filters.search).trim();
+  if (search) {
+    add(
+      "(entity_code ILIKE ? OR actor_login ILIKE ? OR COALESCE(actor_display_name, '') ILIKE ?)",
+      `%${search}%`,
+    );
+  }
   return { where, params };
 }
 

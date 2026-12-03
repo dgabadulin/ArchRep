@@ -96,6 +96,26 @@ test('audit filters: нормализация и пределы', () => {
   assert.equal(normLimit(0), 50);
 });
 
+test('audit filters: поиск по фамилии получает параметр во всех сравнениях', () => {
+  const { where, params } = buildWhere({ search: 'Амбаров' });
+  assert.equal(where.length, 1);
+  const clause = where[0];
+  // Ни одного «?» не осталось — иначе Postgres отвечает 42601 и журнал не читается (500).
+  assert.doesNotMatch(clause, /\?/);
+  const refs = [...clause.matchAll(/\$(\d+)/g)].map((m) => m[1]);
+  assert.deepEqual(refs, ['1', '1', '1'], 'все три сравнения используют $1');
+  assert.match(clause, /actor_display_name/);
+  assert.deepEqual(params, ['%Амбаров%']);
+});
+
+test('audit filters: параметры нумеруются по порядку, поиск — один параметр', () => {
+  const { where, params } = buildWhere({ entity_type: 'ar_systems', search: 'Амбаров', action: 'update' });
+  assert.equal(params.length, 3);
+  assert.doesNotMatch(where.join(' AND '), /\?/);
+  assert.match(where[1], /action = \$2/);
+  assert.match(where[2], /ILIKE \$3/);
+});
+
 test('audit meta: подписи и права сущности', () => {
   assert.match(tableLabel('ar_systems'), /Информационные системы/);
   assert.equal(entityPermission('ar_systems'), 'system:read');
