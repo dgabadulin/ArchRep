@@ -101,6 +101,29 @@ test('чтение карточки: все поля непрерывности 
   }
 });
 
+test('запросы систем: блок непрерывности не склеивает колонки без запятой', () => {
+  const selects = {
+    systems_select: queries.systems_select,
+    systems_select_search: queries.systems_select_search,
+    systems_get: queries.systems_get,
+    systems_get_by_code: queries.systems_get_by_code,
+  };
+  for (const [name, sql] of Object.entries(selects)) {
+    // Блок заканчивается `downtime_consequences`: следующая колонка обязана идти через запятую,
+    // иначе Postgres отвечает 42601 и карточка ИС отдаёт 500 (регрессия issue #156).
+    assert.doesNotMatch(
+      sql,
+      /downtime_consequences\s+s\.\w/,
+      `${name}: пропущена запятая после downtime_consequences`,
+    );
+    assert.match(sql, /downtime_consequences\s*\n\s*,/, `${name}: после блока нет запятой перед s.id`);
+    // Список колонок не может начинаться с запятой (SELECT , x — синтаксическая ошибка).
+    assert.doesNotMatch(sql, /SELECT\s*,/, `${name}: список колонок начинается с запятой`);
+    // Первая колонка блока идёт после s.code — иначе запятая перед ней теряется.
+    assert.match(sql, /s\.code\s*\n\s*, s\.ar_system_criticalities_id/, `${name}: блок стоит не после s.code`);
+  }
+});
+
 test('каталог полей непрерывности совпадает с колонками шапки (без рассинхрона)', () => {
   const { CONTINUITY_COLUMNS: moduleColumns } = require('../systemContinuity');
   assert.deepEqual(moduleColumns, CONTINUITY_COLUMNS);

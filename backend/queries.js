@@ -85,9 +85,9 @@ module.exports = {
         order by s.name
     `,
     systems_select_search: `
-        SELECT
+        SELECT s.id, s.code
         ${SYSTEM_CONTINUITY_COLUMNS}
-          s.id, s.code, s.name, s.fullname, parent.name AS parent_name, ss.name as status,
+        , s.name, s.fullname, parent.name AS parent_name, ss.name as status,
           vnd.name vendor, supl.name supplier, supp.name supporter, s.description,
           so.name owner, sht.name hosting, s.comment, s.technologies, s.external_system,
           s.parent_ar_systems_id, s.ar_system_statuses_id, s.vendor_ar_partners_id, s.supplier_ar_partners_id,
@@ -123,9 +123,9 @@ module.exports = {
         ORDER BY s.name
     `,
     systems_get: `
-        SELECT
+        SELECT s.id, s.code
         ${SYSTEM_CONTINUITY_COLUMNS}
-        s.id, s.code, s.name, s.fullname, parent.name AS parent_name, ss.name as status,
+        , s.name, s.fullname, parent.name AS parent_name, ss.name as status,
           vnd.name vendor, supl.name supplier, supp.name supporter, s.description,
           so.name owner, sht.name hosting, s.comment, s.technologies, s.external_system,
           s.parent_ar_systems_id, s.ar_system_statuses_id, s.vendor_ar_partners_id, s.supplier_ar_partners_id,
@@ -149,9 +149,9 @@ module.exports = {
         WHERE s.id = $1
     `,
     systems_get_by_code: `
-        SELECT
+        SELECT s.id, s.code
         ${SYSTEM_CONTINUITY_COLUMNS}
-        s.id, s.code, s.name, s.fullname, parent.name AS parent_name, ss.name as status,
+        , s.name, s.fullname, parent.name AS parent_name, ss.name as status,
           vnd.name vendor, supl.name supplier, supp.name supporter, s.description,
           so.name owner, sht.name hosting, s.comment, s.technologies, s.external_system,
           s.parent_ar_systems_id, s.ar_system_statuses_id, s.vendor_ar_partners_id, s.supplier_ar_partners_id,
