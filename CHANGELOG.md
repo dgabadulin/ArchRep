@@ -12,6 +12,29 @@
 («Что сделать администратору», пояснения). Ручная правка `CHANGELOG.md` — только в релизном PR по запросу
 владельца (после последнего прогона Release Please и сразу мерж).
 
+## [4.8.0](https://github.com/dgabadulin/ArchRep/compare/v4.7.0...v4.8.0) (2026-12-09)
+
+
+### Новое
+
+* **audit:** добавлен журнал изменений всех сущностей ([#77](https://github.com/dgabadulin/ArchRep/issues/77)) ([f8d171e](https://github.com/dgabadulin/ArchRep/commit/f8d171ee999d493bf3449d8055882c491ae61417))
+* **system:** добавлена вкладка «Непрерывность» и справочник критичности ИС ([#156](https://github.com/dgabadulin/ArchRep/issues/156)) ([f3fb88e](https://github.com/dgabadulin/ArchRep/commit/f3fb88e4cd1827e78719ee64d6f61dabed736734))
+* **system:** добавлена вкладка «Прочее» с инвентарным номером НМА ([#157](https://github.com/dgabadulin/ArchRep/issues/157)) ([11bbc2a](https://github.com/dgabadulin/ArchRep/commit/11bbc2af08ae17d60d10dda661481262962221a3))
+
+
+### Исправлено
+
+* **audit:** исправлен set-returning function в audit_row и доступ к журналу ([#77](https://github.com/dgabadulin/ArchRep/issues/77)) ([ec4ade6](https://github.com/dgabadulin/ArchRep/commit/ec4ade61b4b81caf84b4ad0c9a6be6de36c73fad))
+* **audit:** исправлен поиск в журнале изменений ([#77](https://github.com/dgabadulin/ArchRep/issues/77)) ([d38ac2f](https://github.com/dgabadulin/ArchRep/commit/d38ac2fe18e1f2c3f711987d01d9699054179dd3))
+* **audit:** исправлено отображение истории изменений в карточке ИС ([f3e06dc](https://github.com/dgabadulin/ArchRep/commit/f3e06dc8099abd4ec1e9f75e6c59d8ff20f304d7))
+* **audit:** история карточки загружается после authStore и по entity_key ([#77](https://github.com/dgabadulin/ArchRep/issues/77)) ([00b1bbc](https://github.com/dgabadulin/ArchRep/commit/00b1bbc494a9cfbca5b92b6d7ba59c993703f725))
+* **dashboard:** устранён пустой экран дашборда «Бизнес-способности» после обновления vue-echarts ([018a79c](https://github.com/dgabadulin/ArchRep/commit/018a79cfd88294a31505f704628f4b7c787f46fe))
+* **registry:** исключено повторное перемещение к записи после поиска и фильтрации ([#135](https://github.com/dgabadulin/ArchRep/issues/135)) ([d623cd0](https://github.com/dgabadulin/ArchRep/commit/d623cd0ea93cb9b25aa3d1080fdb5dc0844e3084))
+* **registry:** устранены потеря черновика при F5 и открепление списков при прокрутке ([2aadb24](https://github.com/dgabadulin/ArchRep/commit/2aadb247677f5971c908e4f1a7b62e15acecc245))
+* **system:** устранена ошибка 500 при открытии карточки ИС ([#156](https://github.com/dgabadulin/ArchRep/issues/156)) ([798ea4a](https://github.com/dgabadulin/ArchRep/commit/798ea4a0ba67d79422e448383223b3adc2d66a0e))
+* **system:** устранена потеря функциональной вертикали при сохранении карточки ИС ([f245031](https://github.com/dgabadulin/ArchRep/commit/f245031173476bd7889db80607a87d648fa45319))
+* **ui:** список «Вид» расширен на 50% и подписи колонок не рвутся посреди слова ([0c08eab](https://github.com/dgabadulin/ArchRep/commit/0c08eab718e6355e6d54cf7d09fa56abf1cce71d))
+
 ## [4.7.0](https://github.com/dgabadulin/ArchRep/compare/v4.6.0...v4.7.0) (2026-12-01)
 
 
