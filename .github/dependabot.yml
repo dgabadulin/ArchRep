@@ -17,3 +17,14 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: "chore(deps)"
+    groups:
+      # Vite и официальный плагин для Vue обновляются только вместе:
+      # plugin-vue 5 объявляет peer `vite ^5 || ^6`, а plugin-vue 6
+      # использует API Vite >= 6. Раздельные PR по отдельности не ставятся
+      # (ERESOLVE) либо ломают сборку (Cannot read properties of undefined).
+      # esbuild — транзитивная зависимость vite, держим её в той же группе.
+      vite:
+        patterns:
+          - "vite"
+          - "@vitejs/plugin-vue"
+          - "esbuild"
