@@ -60,7 +60,11 @@ onMounted(load)
   flex-direction: column;
 }
 .chart {
+  /* vue-echarts 8: корень — кастомный элемент <x-vue-echarts>. Без явного
+     display/height он может остаться inline и схлопнуться в нулевую высоту. */
+  display: block;
   width: 100%;
+  height: 100%;
   flex: 1;
   min-height: 200px;
 }

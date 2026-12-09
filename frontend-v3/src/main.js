@@ -1,6 +1,11 @@
 import { createApp } from 'vue'
 import './styles/theme.css'
 import './echarts/registerDashboardCharts.js'
+// vue-echarts 8 рендерит корнем кастомный элемент <x-vue-echarts> и вставляет
+// свои стили через document.adoptedStyleSheets. Если браузер не применяет это
+// присваивание (например, Яндекс.Браузер), элемент остаётся inline, высота
+// схлопывается в 0 и график не виден. Подключаем стили пакета явно.
+import 'vue-echarts/style.css'
 import App from './App.vue'
 import router from './router'
 import VNetworkGraph from 'v-network-graph'
