@@ -60,13 +60,20 @@ onMounted(load)
   flex-direction: column;
 }
 .chart {
-  /* vue-echarts 8: корень — кастомный элемент <x-vue-echarts>. Без явного
-     display/height он может остаться inline и схлопнуться в нулевую высоту. */
-  display: block;
+  /* vue-echarts 8: корень — кастомный элемент <x-vue-echarts>, внутри него
+     .echarts-host с height:100%. Если высота родителя не определена (flex:1
+     без явной height, как в полноэкранном дашборде), процент схлопывается
+     в 0 и canvas невидим. Растягиваем внутренний блок флексом. */
+  display: flex;
   width: 100%;
   height: 100%;
   flex: 1;
   min-height: 200px;
+}
+.chart :deep(.echarts-host) {
+  flex: 1 1 0;
+  min-height: 0;
+  height: auto;
 }
 .state {
   padding: 1rem;
