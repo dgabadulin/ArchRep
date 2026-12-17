@@ -53,10 +53,14 @@ const SYSTEM_DERIVED_COLUMNS = `
         , EXISTS (SELECT 1 FROM archrep.ar_integration_flows f
                    WHERE f.source_ar_systems_id = s.id OR f.target_ar_systems_id = s.id) AS has_flows
         , EXISTS (SELECT 1 FROM archrep.ar_metamodel_relations r
-                   WHERE r.relation_type = 'system_infrastructure'
-                     AND r.from_entity_type = 'system' AND r.from_entity_id = s.id) AS has_infrastructure
+                   WHERE r.relation_type IN ('system_infrastructure', 'subsystem_infrastructure')
+                     AND r.from_entity_type IN ('system', 'subsystem') AND r.from_entity_id = s.id) AS has_infrastructure
         , (btrim(COALESCE(s.technologies, '')) <> ''
-            OR EXISTS (SELECT 1 FROM archrep.ar_systems_technologies st WHERE st.systems_id = s.id)) AS has_technologies
+            OR EXISTS (SELECT 1 FROM archrep.ar_metamodel_relations r
+                        WHERE r.to_entity_type = 'technology'
+                          AND r.from_entity_id = s.id
+                          AND r.from_entity_type IN ('system', 'subsystem')
+                          AND r.relation_type IN ('system_technology', 'module_technology'))) AS has_technologies
         , (s.rto_hours IS NOT NULL AND s.rpo_hours IS NOT NULL AND s.sla_availability_pct IS NOT NULL) AS has_continuity
 `;
 

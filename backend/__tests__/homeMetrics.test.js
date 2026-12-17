@@ -106,7 +106,7 @@ test('фильтры-хелперы: пустое значение и bool', () 
   assert.deepEqual(hm.emptyText(), { type: 'text', contains: '(пусто)' });
 });
 test('buildHomeMetrics: 18 дашбордов, нумерация и секции', async () => {
-  const res = await hm.buildHomeMetrics(fakePool(), ['dashboard:metrics:read']);
+  const res = await hm.buildHomeMetrics(fakePool(), ['dashboard_metrics:read']);
   assert.equal(res.dashboards.length, 18);
   assert.deepEqual(
     res.dashboards.map((d) => d.number),
@@ -117,7 +117,7 @@ test('buildHomeMetrics: 18 дашбордов, нумерация и секци�
 });
 
 test('№1 системы: партиция и проценты', async () => {
-  const res = await hm.buildHomeMetrics(fakePool(), ['dashboard:metrics:read']);
+  const res = await hm.buildHomeMetrics(fakePool(), ['dashboard_metrics:read']);
   const d = res.dashboards[0];
   assert.equal(d.center.value, 10);
   assert.deepEqual(d.items.map((i) => i.value), [3, 2, 2, 1]);
@@ -125,14 +125,14 @@ test('№1 системы: партиция и проценты', async () => {
 });
 
 test('№2 потоки: только «обе системы в эксплуатации»', async () => {
-  const res = await hm.buildHomeMetrics(fakePool(), ['dashboard:metrics:read']);
+  const res = await hm.buildHomeMetrics(fakePool(), ['dashboard_metrics:read']);
   const d = res.dashboards[1];
   assert.equal(d.center.value, 2);
   assert.deepEqual(d.items.map((i) => i.value), [1, 1]);
 });
 
 test('№8 качество ИС: пробелы и severity', async () => {
-  const res = await hm.buildHomeMetrics(fakePool(), ['dashboard:metrics:read']);
+  const res = await hm.buildHomeMetrics(fakePool(), ['dashboard_metrics:read']);
   const d = res.dashboards[7];
   assert.equal(d.total, 4);
   const nma = d.items.find((i) => i.key === 'no_nma');
@@ -145,7 +145,7 @@ test('№8 качество ИС: пробелы и severity', async () => {
 });
 
 test('№17–№18: данные есть без audit:read, но переход закрыт', async () => {
-  const res = await hm.buildHomeMetrics(fakePool(), ['dashboard:metrics:read']);
+  const res = await hm.buildHomeMetrics(fakePool(), ['dashboard_metrics:read']);
   const authors = res.dashboards[16];
   const entities = res.dashboards[17];
   assert.equal(authors.items[0].value, 3);
@@ -157,7 +157,7 @@ test('№17–№18: данные есть без audit:read, но перехо�
 });
 
 test('№17–№18: с audit:read — ссылки в журнал с фильтром', async () => {
-  const res = await hm.buildHomeMetrics(fakePool(), ['dashboard:metrics:read', 'audit:read']);
+  const res = await hm.buildHomeMetrics(fakePool(), ['dashboard_metrics:read', 'audit:read']);
   const authors = res.dashboards[16];
   const entities = res.dashboards[17];
   assert.ok(authors.items[0].href.startsWith('/settings/administration/audit?search='));
@@ -165,14 +165,25 @@ test('№17–№18: с audit:read — ссылки в журнал с филь�
 });
 
 test('дрилдаун: ссылки только при правах реестров', async () => {
-  const noPerm = await hm.buildHomeMetrics(fakePool(), ['dashboard:metrics:read']);
+  const noPerm = await hm.buildHomeMetrics(fakePool(), ['dashboard_metrics:read']);
   assert.equal(noPerm.dashboards[0].items[0].href, null);
   assert.equal(noPerm.dashboards[0].items[0].lockReason, 'Нужно право system:read');
 
-  const withPerm = await hm.buildHomeMetrics(fakePool(), ['dashboard:metrics:read', 'system:read']);
+  const withPerm = await hm.buildHomeMetrics(fakePool(), ['dashboard_metrics:read', 'system:read']);
   const href = withPerm.dashboards[0].items[0].href;
   assert.ok(href.startsWith('/systems?flt='));
   assert.deepEqual(JSON.parse(decodeURIComponent(href.split('flt=')[1])), {
     is_company: { type: 'bool', mode: 'subset', selected: ['Да'] },
   });
+});
+
+test('каталог прав: dashboard_metrics:read и конвенция resource:action', () => {
+  const catalog = require('../auth/permissionsCatalog');
+  assert.ok(catalog.ALL_PERMISSIONS.includes('dashboard_metrics:read'));
+  assert.ok(!catalog.ALL_PERMISSIONS.includes('dashboard:metrics:read'));
+  for (const role of ['VIEWER', 'ARCHITECT', 'REPOSITORY_ADMIN', 'SYSTEM_ADMIN']) {
+    assert.ok(catalog.ROLE_PERMISSIONS[role].includes('dashboard_metrics:read'), role);
+  }
+  const bad = catalog.ALL_PERMISSIONS.filter((code) => (code.match(/:/g) || []).length !== 1);
+  assert.deepEqual(bad, [], 'код права должен быть resource:action (ровно одно двоеточие)');
 });

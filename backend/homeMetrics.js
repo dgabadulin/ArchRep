@@ -6,7 +6,7 @@
  * Принципы:
  *  - состав дашбордов зафиксирован в коде (решение владельца);
  *  - база систем — корневые ИС с указанной организацией-владельцем;
- *  - метрики считаются на сервере; право на сводку — dashboard:metrics:read;
+ *  - метрики считаются на сервере; право на сводку — dashboard_metrics:read;
  *  - дрилдаун — ссылка у каждого показателя; формируется здесь и только при наличии
  *    права соответствующего реестра (иначе href=null + lockReason).
  */
@@ -124,10 +124,14 @@ const SQL_SYSTEMS_BASE = `
     EXISTS (SELECT 1 FROM archrep.ar_integration_flows f
              WHERE f.source_ar_systems_id = s.id OR f.target_ar_systems_id = s.id) AS has_flows,
     EXISTS (SELECT 1 FROM archrep.ar_metamodel_relations r
-             WHERE r.relation_type = 'system_infrastructure'
-               AND r.from_entity_type = 'system' AND r.from_entity_id = s.id) AS has_infrastructure,
+             WHERE r.relation_type IN ('system_infrastructure', 'subsystem_infrastructure')
+               AND r.from_entity_type IN ('system', 'subsystem') AND r.from_entity_id = s.id) AS has_infrastructure,
     (btrim(COALESCE(s.technologies, '')) <> ''
-       OR EXISTS (SELECT 1 FROM archrep.ar_systems_technologies st WHERE st.systems_id = s.id)) AS has_technologies
+       OR EXISTS (SELECT 1 FROM archrep.ar_metamodel_relations r
+                   WHERE r.to_entity_type = 'technology'
+                     AND r.from_entity_id = s.id
+                     AND r.from_entity_type IN ('system', 'subsystem')
+                     AND r.relation_type IN ('system_technology', 'module_technology'))) AS has_technologies
   FROM archrep.ar_systems s
   LEFT JOIN archrep.ar_system_statuses st ON st.id = s.ar_system_statuses_id
   LEFT JOIN archrep.ar_system_criticalities cr ON cr.id = s.ar_system_criticalities_id
@@ -158,11 +162,18 @@ const SQL_TECHNOLOGIES = `
     t.domestic_flag,
     COALESCE(t.radar_include_flag, false) AS radar,
     EXISTS (
-      SELECT 1 FROM archrep.ar_systems_technologies st
-        JOIN archrep.ar_systems s ON s.id = st.systems_id
-       WHERE st.technologies_id = t.id
-         AND s.parent_ar_systems_id IS NULL
-         AND s.owner_ar_organization_units_id IS NOT NULL
+      SELECT 1
+        FROM archrep.ar_metamodel_relations r
+        JOIN archrep.ar_systems ls ON ls.id = r.from_entity_id
+        LEFT JOIN archrep.ar_systems lp ON lp.id = ls.parent_ar_systems_id
+       WHERE r.to_entity_type = 'technology'
+         AND r.to_entity_id = t.id
+         AND r.from_entity_type IN ('system', 'subsystem')
+         AND r.relation_type IN ('system_technology', 'module_technology')
+         AND (
+           (lp.id IS NOT NULL AND lp.parent_ar_systems_id IS NULL AND lp.owner_ar_organization_units_id IS NOT NULL)
+           OR (lp.id IS NULL AND ls.parent_ar_systems_id IS NULL AND ls.owner_ar_organization_units_id IS NOT NULL)
+         )
     ) AS used_base
   FROM archrep.ar_technologies t
   LEFT JOIN archrep.ar_technology_types tt ON tt.id = t.technology_types_id
@@ -202,8 +213,8 @@ const SQL_INFRASTRUCTURE = `
   SELECT count(*)::int AS total,
     count(*) FILTER (WHERE EXISTS (
       SELECT 1 FROM archrep.ar_metamodel_relations r
-       WHERE r.relation_type = 'system_infrastructure'
-         AND r.from_entity_type = 'system'
+       WHERE r.relation_type IN ('system_infrastructure', 'subsystem_infrastructure')
+         AND r.from_entity_type IN ('system', 'subsystem')
          AND r.to_entity_type = 'infrastructure_object'
          AND r.to_entity_id = i.id
     ))::int AS with_systems
@@ -737,7 +748,7 @@ function buildGapsTiles(d, perms) {
 }
 
 /**
- * Ссылка в журнал аудита: данные №17–№18 считаются при dashboard:metrics:read,
+ * Ссылка в журнал аудита: данные №17–№18 считаются при dashboard_metrics:read,
  * а переход в журнал — только при audit:read (иначе замок).
  */
 function auditHref(perms, query) {
@@ -764,7 +775,7 @@ function buildAuditAuthors(d, perms) {
       }),
     ),
     note: rows.length
-      ? 'Числа показаны по праву dashboard:metrics:read; переход в журнал — только при audit:read.'
+      ? 'Числа показаны по праву dashboard_metrics:read; переход в журнал — только при audit:read.'
       : 'За последние 7 дней изменений в журнале нет.',
   };
 }
@@ -786,7 +797,7 @@ function buildAuditEntities(d, perms) {
       }),
     ),
     note: rows.length
-      ? 'Числа показаны по праву dashboard:metrics:read; переход в журнал — только при audit:read.'
+      ? 'Числа показаны по праву dashboard_metrics:read; переход в журнал — только при audit:read.'
       : 'За последние 7 дней изменений в журнале нет.',
   };
 }

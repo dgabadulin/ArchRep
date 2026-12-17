@@ -270,7 +270,7 @@ const RULES = [
   {
     methods: ['GET'],
     pattern: /^\/api\/dashboard\/home-metrics$/,
-    permissions: ['dashboard:metrics:read'],
+    permissions: ['dashboard_metrics:read'],
   },
   { methods: ['GET'], pattern: re('/api/dashboard'), permissions: ['dashboard:read'] },
   { methods: ['GET'], pattern: re('/api/dashboards'), permissions: ['dashboard:read'] },

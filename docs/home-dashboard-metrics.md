@@ -18,7 +18,7 @@
 | --- | --- |
 | **База систем** | `ar_systems`: корневые (без модулей, `parent_ar_systems_id IS NULL`) **и** с указанной организацией-владельцем (`owner_ar_organization_units_id IS NOT NULL`) — на срезе 17.12.2026: **70** (в т.ч. 7 внешних). |
 | **Потоки «в эксплуатации»** | `ar_integration_flows`, у которых **обе** системы (источник и приёмник) в статусе «В промышленной эксплуатации» или «В опытной эксплуатации» — на срезе: 591 из 767. |
-| **Технологии** | справочник целиком (294); «используются в системах базы» — есть связь `system_technology` с системой базы. |
+| **Технологии** | справочник целиком (294); «используются в системах базы» — есть связь `system_technology` (или `module_technology` у модулей) в `ar_metamodel_relations` с системой базы (корневой ИС базы или её модулем). |
 | **Справочники** (домены, сертификаты, веб-ресурсы, инфраструктура, gaps) | целиком, вне базы систем. |
 | **Активность** | `archrep.ar_change_log` за последние 7 дней (окно фиксировано). |
 
@@ -56,16 +56,23 @@
 | Право | Что даёт |
 | --- | --- |
 | `dashboard:read` | раздел «Дашборды» (`/api/dashboards`, `/api/dashboard/*`) — как раньше |
-| **`dashboard:metrics:read`** (новое) | получать сводку мини-дашбордов `GET /api/dashboard/home-metrics`; входит в VIEWER (а значит — ARCHITECT/REPOSITORY_ADMIN) и SYSTEM_ADMIN |
+| **`dashboard_metrics:read`** (новое) | получать сводку мини-дашбордов `GET /api/dashboard/home-metrics`; входит в VIEWER (а значит — ARCHITECT/REPOSITORY_ADMIN) и SYSTEM_ADMIN |
 | права реестров (`system:read`, `integration_flow:read`, …) | **дрилдаун**: переход по показателю в реестр с фильтром |
 | `audit:read` | переход в журнал аудита из №17–№18 |
 
-**Важно:** данные №17–№18 считаются на сервере и отдаются при `dashboard:metrics:read` (право `audit:read`
+**Важно:** данные №17–№18 считаются на сервере и отдаются при `dashboard_metrics:read` (право `audit:read`
 для показа чисел **не требуется**). Ссылка перехода в журнал аудита появляется только при `audit:read`;
 без него у показателя — замок 🔒 и ссылка неактивна.
 
 Права синхронизируются при старте API (`backend/auth/bootstrapAuth.js` → `ensureRolesAndPermissions`),
-миграция БД для нового кода права не требуется.
+но по §8 каталога БД право добавлено **dual-миграцией** (issue #172, исправление к #172):
+
+- `DB/scripts/migrate_20261203150000_home_dashboard_metrics_permission.sql` — `ar_permissions` + выдача
+  ролям VIEWER/ARCHITECT/REPOSITORY_ADMIN/SYSTEM_ADMIN, удаление ошибочного кода `dashboard:metrics:read`
+  (два двоеточия), маркер `ar_schema_info`;
+- `DB/migrations/20261203150000_home_dashboard_metrics_permission.js` — читает тот же SQL (Демо ИСАР).
+
+Код права — по конвенции `resource:action` (одно двоеточие): `dashboard_metrics:read`.
 
 ## 5. API
 
@@ -125,8 +132,8 @@
 | `has_business_functions` | есть связь `system_business_function` |
 | `has_business_services` | есть связь `system_business_service` |
 | `has_flows` | есть хотя бы один интеграционный поток |
-| `has_infrastructure` | есть связь `system_infrastructure` |
-| `has_technologies` | заполнено поле `technologies` или есть связь `system_technology` |
+| `has_infrastructure` | есть связь `system_infrastructure` / `subsystem_infrastructure` |
+| `has_technologies` | заполнено поле `technologies` или есть связь `system_technology` / `module_technology` в `ar_metamodel_relations` (таблицы `ar_systems_technologies` в БД нет — issue #44/#45) |
 | `has_continuity` | заполнены RTO, RPO и SLA |
 
 Колонки добавлены в `SystemsList.vue` скрытыми (`defaultVisible: false`), `filter: 'bool'`.
@@ -152,6 +159,6 @@
 ## 9. Проверки
 
 - `npm test` (в т.ч. юнит-тесты `homeMetrics`: пороги, сегменты, партиция систем).
-- `npm run check:routes` (новый маршрут и право `dashboard:metrics:read` в каталоге).
+- `npm run check:routes` (новый маршрут и право `dashboard_metrics:read` в каталоге).
 - `npm run check:sfc`, сборка фронта.
 - Ручная проверка на стенде: главная → 18 дашбордов, дрилдаун из показателей, замки без прав.

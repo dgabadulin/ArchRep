@@ -485,7 +485,7 @@ app.get('/api/dashboard/home-stats', async (req, res) => {
 
 /**
  * Главная: мини-дашборды метрик каталога (docs/home-dashboard-metrics.md, issue #172).
- * Право на сводку — dashboard:metrics:read (routePermissions); дрилдауны выдаются
+ * Право на сводку — dashboard_metrics:read (routePermissions); дрилдауны выдаются
  * только при правах реестров, журнал аудита — при audit:read.
  */
 app.get('/api/dashboard/home-metrics', async (req, res) => {
