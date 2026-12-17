@@ -266,6 +266,12 @@ const RULES = [
   ...crud('/api/togaf/relations', 'metamodel_relation'),
 
   // Analytics / dashboards
+  // Главная: мини-дашборды метрик каталога (docs/home-dashboard-metrics.md) — отдельное право.
+  {
+    methods: ['GET'],
+    pattern: /^\/api\/dashboard\/home-metrics$/,
+    permissions: ['dashboard:metrics:read'],
+  },
   { methods: ['GET'], pattern: re('/api/dashboard'), permissions: ['dashboard:read'] },
   { methods: ['GET'], pattern: re('/api/dashboards'), permissions: ['dashboard:read'] },
   { methods: ['GET'], pattern: re('/api/analytics'), permissions: ['analytics:read'] },

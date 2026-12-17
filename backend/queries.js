@@ -37,6 +37,29 @@ const SYSTEM_CONTINUITY_COLUMNS = `
 const SYSTEM_CRITICALITY_JOIN = `
         LEFT JOIN archrep.ar_system_criticalities sc ON sc.id = s.ar_system_criticalities_id`;
 
+/**
+ * Производные признаки ИС для дрилдауна с главной (docs/home-dashboard-metrics.md §6.1, issue #172).
+ * В БД не хранятся: bool-колонки реестра систем (скрыты по умолчанию, filter: bool).
+ */
+const SYSTEM_DERIVED_COLUMNS = `
+        , (s.parent_ar_systems_id IS NULL AND s.owner_ar_organization_units_id IS NOT NULL AND s.external_system IS NOT TRUE) AS is_company
+        , (s.parent_ar_systems_id IS NOT NULL) AS is_module
+        , EXISTS (SELECT 1 FROM archrep.ar_metamodel_relations r
+                   WHERE r.relation_type = 'system_business_function'
+                     AND r.from_entity_type = 'system' AND r.from_entity_id = s.id) AS has_business_functions
+        , EXISTS (SELECT 1 FROM archrep.ar_metamodel_relations r
+                   WHERE r.relation_type = 'system_business_service'
+                     AND r.from_entity_type = 'system' AND r.from_entity_id = s.id) AS has_business_services
+        , EXISTS (SELECT 1 FROM archrep.ar_integration_flows f
+                   WHERE f.source_ar_systems_id = s.id OR f.target_ar_systems_id = s.id) AS has_flows
+        , EXISTS (SELECT 1 FROM archrep.ar_metamodel_relations r
+                   WHERE r.relation_type = 'system_infrastructure'
+                     AND r.from_entity_type = 'system' AND r.from_entity_id = s.id) AS has_infrastructure
+        , (btrim(COALESCE(s.technologies, '')) <> ''
+            OR EXISTS (SELECT 1 FROM archrep.ar_systems_technologies st WHERE st.systems_id = s.id)) AS has_technologies
+        , (s.rto_hours IS NOT NULL AND s.rpo_hours IS NOT NULL AND s.sla_availability_pct IS NOT NULL) AS has_continuity
+`;
+
 module.exports = {
     systems_select: `
         SELECT
@@ -70,7 +93,7 @@ module.exports = {
         , (SELECT ou.name FROM archrep.ar_organization_units ou WHERE ou.id = s.owner_ar_organization_units_id) AS owner_organization_name
         , it_e.full_name AS it_lead_employee_name
         , bl_e.full_name AS business_lead_employee_name
-        ${INTERFACE_TYPES_COLUMNS}
+        ${INTERFACE_TYPES_COLUMNS}${SYSTEM_DERIVED_COLUMNS}
         FROM
         archrep.ar_systems s
         LEFT JOIN archrep.ar_systems parent ON parent.id = s.parent_ar_systems_id
@@ -98,7 +121,7 @@ module.exports = {
           s.owner_ar_organization_units_id,
           (SELECT ou.name FROM archrep.ar_organization_units ou WHERE ou.id = s.owner_ar_organization_units_id) AS owner_organization_name,
           it_e.full_name AS it_lead_employee_name, bl_e.full_name AS business_lead_employee_name
-          ${INTERFACE_TYPES_COLUMNS}
+          ${INTERFACE_TYPES_COLUMNS}${SYSTEM_DERIVED_COLUMNS}
         FROM archrep.ar_systems s
         LEFT JOIN archrep.ar_systems parent ON parent.id = s.parent_ar_systems_id
         LEFT JOIN archrep.ar_system_statuses ss ON s.ar_system_statuses_id = ss.id
@@ -138,7 +161,7 @@ module.exports = {
           s.owner_ar_organization_units_id,
           (SELECT ou.name FROM archrep.ar_organization_units ou WHERE ou.id = s.owner_ar_organization_units_id) AS owner_organization_name,
           it_e.full_name AS it_lead_employee_name, bl_e.full_name AS business_lead_employee_name
-          ${INTERFACE_TYPES_COLUMNS}
+          ${INTERFACE_TYPES_COLUMNS}${SYSTEM_DERIVED_COLUMNS}
         FROM archrep.ar_systems s
         LEFT JOIN archrep.ar_systems parent ON parent.id = s.parent_ar_systems_id
         LEFT JOIN archrep.ar_system_statuses ss ON s.ar_system_statuses_id = ss.id
@@ -165,7 +188,7 @@ module.exports = {
           s.owner_ar_organization_units_id,
           (SELECT ou.name FROM archrep.ar_organization_units ou WHERE ou.id = s.owner_ar_organization_units_id) AS owner_organization_name,
           it_e.full_name AS it_lead_employee_name, bl_e.full_name AS business_lead_employee_name
-          ${INTERFACE_TYPES_COLUMNS}
+          ${INTERFACE_TYPES_COLUMNS}${SYSTEM_DERIVED_COLUMNS}
         FROM archrep.ar_systems s
         LEFT JOIN archrep.ar_systems parent ON parent.id = s.parent_ar_systems_id
         LEFT JOIN archrep.ar_system_statuses ss ON s.ar_system_statuses_id = ss.id

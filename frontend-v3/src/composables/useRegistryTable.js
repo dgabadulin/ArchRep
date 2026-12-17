@@ -1,6 +1,8 @@
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { getVisibleColumns, setVisibleColumns, getSortPref, setSortPref } from '../utils/tableColumns'
 import { useTableColumnFilters } from './useTableColumnFilters'
+import { sanitizeFilterState } from '../utils/tableColumnFilters'
 import { exportTableToExcel } from '../utils/exportTableToExcel'
 import { sortByColumn } from '../utils/tableSort'
 
@@ -25,6 +27,33 @@ export function useRegistryTable(options) {
   const sortOrder = ref(sortPref.sortOrder)
 
   const filters = useTableColumnFilters(tableId, columns, () => rows.value, cellValue)
+
+  const route = useRoute()
+
+  /**
+   * Дрилдаун с главной страницы: `?flt=<JSON filterState>` применяется к колонкам реестра
+   * (docs/home-dashboard-metrics.md §6). Скрытые колонки, попавшие в фильтр, показываются.
+   */
+  function applyQueryFilters() {
+    const rawQuery = route?.query?.flt
+    const raw = Array.isArray(rawQuery) ? rawQuery[0] : rawQuery
+    if (!raw) return
+    let parsed
+    try {
+      parsed = JSON.parse(raw)
+    } catch (_) {
+      return
+    }
+    const state = sanitizeFilterState(parsed, columns)
+    if (Object.keys(state).length === 0) return
+    filters.applyExternalFilterState(state)
+    for (const key of Object.keys(state)) {
+      if (!visibleCols.value.includes(key) && columns.some((c) => c.key === key)) toggleCol(key)
+    }
+  }
+
+  applyQueryFilters()
+  watch(() => route?.query?.flt, applyQueryFilters)
 
   const displayRows = computed(() => {
     const key = sortKey.value

@@ -20,7 +20,7 @@ const routes = [
     path: '/',
     component: LayoutV3,
     children: [
-      { path: '', name: 'home', component: () => import('../views/HomeView.vue'), meta: { title: 'Главная', requiredPermissions: ['dashboard:read'] } },
+      { path: '', name: 'home', component: () => import('../views/HomeView.vue'), meta: { title: 'Главная', requiredPermissions: ['dashboard:metrics:read'] } },
       {
         path: 'change-password',
         name: 'change-password',

@@ -376,4 +376,5 @@ export const api = {
   /** Версия продукта и состояние схемы БД (issue #96). */
   getVersion: () => request('/api/version'),
   getHomeStats: () => request('/api/dashboard/home-stats'),
+  getHomeMetrics: () => request('/api/dashboard/home-metrics'),
 }

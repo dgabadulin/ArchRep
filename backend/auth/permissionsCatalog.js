@@ -36,6 +36,9 @@ const ALL_PERMISSIONS = [
   'tech_radar:read',
   'analytics:read',
   'dashboard:read',
+  // Главная: мини-дашборды метрик каталога (docs/home-dashboard-metrics.md).
+  // Отдельное право: сводка видна без доступа к реестрам; переходы (дрилдаун) — по правам реестров.
+  'dashboard:metrics:read',
   'metamodel_relation:read', 'metamodel_relation:write', 'metamodel_relation:delete', 'metamodel_relation:export',
   'metamodel:rebuild',
   'references:read', 'references:write',
@@ -102,6 +105,7 @@ const VIEWER = [
   'tech_radar:read',
   'analytics:read',
   'dashboard:read',
+  'dashboard:metrics:read',
   ...reExport('metamodel_relation'),
   'references:read',
   'metamodel_catalog:read',

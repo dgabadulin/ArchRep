@@ -143,6 +143,15 @@ const columns = applyRegistryFilters([
   { key: 'downtime_consequences', label: 'Последствия простоя', defaultVisible: false },
   // «Прочее» (issue #157): инвентарный номер НМА.
   { key: 'nma_inventory_number', label: 'Инв. номер НМА', defaultVisible: false },
+  // Производные признаки для дрилдауна с главной (docs/home-dashboard-metrics.md §6.1, issue #172).
+  { key: 'is_company', label: 'Система компании (база)', defaultVisible: false, filter: 'bool' },
+  { key: 'is_module', label: 'Модуль (есть родитель)', defaultVisible: false, filter: 'bool' },
+  { key: 'has_business_functions', label: 'Есть бизнес-функции', defaultVisible: false, filter: 'bool' },
+  { key: 'has_business_services', label: 'Есть бизнес-сервисы', defaultVisible: false, filter: 'bool' },
+  { key: 'has_flows', label: 'Есть интеграционные потоки', defaultVisible: false, filter: 'bool' },
+  { key: 'has_infrastructure', label: 'Есть инфраструктура', defaultVisible: false, filter: 'bool' },
+  { key: 'has_technologies', label: 'Указаны технологии', defaultVisible: false, filter: 'bool' },
+  { key: 'has_continuity', label: 'Заполнена непрерывность', defaultVisible: false, filter: 'bool' },
   { key: 'actions', label: '', defaultVisible: true },
 ])
 
@@ -160,10 +169,11 @@ function formatNumber(value) {
 }
 
 function cellValue(row, key) {
-  if (key === 'external_system') return row.external_system ? 'Да' : 'Нет'
   if (key === 'backup_configured') {
     return row.backup_configured == null ? '—' : (row.backup_configured ? 'Да' : 'Нет')
   }
+  // Флаги и производные признаки (docs/home-dashboard-metrics.md §6.1, issue #172).
+  if (typeof row[key] === 'boolean') return row[key] ? 'Да' : 'Нет'
   if (key === 'rto_hours' || key === 'rpo_hours' || key === 'sla_availability_pct') {
     return formatNumber(row[key])
   }

@@ -124,7 +124,10 @@ const error = ref('')
 const excelLoading = ref(false)
 
 function cellValue(row, key) {
-  if (key.endsWith('_flag')) return row[key] ? 'Да' : 'Нет'
+  if (key.endsWith('_flag')) {
+    const v = row[key]
+    return v == null ? '—' : v ? 'Да' : 'Нет'
+  }
   return row[key] ?? '—'
 }
 

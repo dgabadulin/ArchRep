@@ -26,6 +26,7 @@ const { applyDisplayName, validateTemplateValue } = require('./displayName');
 const { enrichRelationRow, enrichRelationRows } = require('./relationLabels');
 const { isManagedRelationType } = require('./relationTypePolicy');
 const { buildHomeStats } = require('./homeDashboard');
+const { buildHomeMetrics } = require('./homeMetrics');
 const { buildTargetArchitectureMatrix } = require('./targetArchitectureMatrix');
 const { buildMxfile, mergeMxfileWithData } = require('./incrementDiagram');
 const { formatSysFuncComment } = require('./sysFuncMarkers');
@@ -479,6 +480,21 @@ app.get('/api/dashboard/home-stats', async (req, res) => {
   } catch (e) {
     console.error('GET /api/dashboard/home-stats', e);
     res.status(500).json({ error: e.message || 'home-stats failed' });
+  }
+});
+
+/**
+ * Главная: мини-дашборды метрик каталога (docs/home-dashboard-metrics.md, issue #172).
+ * Право на сводку — dashboard:metrics:read (routePermissions); дрилдауны выдаются
+ * только при правах реестров, журнал аудита — при audit:read.
+ */
+app.get('/api/dashboard/home-metrics', async (req, res) => {
+  try {
+    const data = await buildHomeMetrics(pool, req.permissions || []);
+    res.json(data);
+  } catch (e) {
+    console.error('GET /api/dashboard/home-metrics', e);
+    res.status(500).json({ error: e.message || 'home-metrics failed' });
   }
 });
 

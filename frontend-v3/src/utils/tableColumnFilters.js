@@ -25,37 +25,47 @@ export function normalizeFilterDisplayValue(val) {
 export { EMPTY_LABEL }
 
 /**
+ * Отбирает из произвольного объекта только валидные состояния фильтров колонок.
+ * Тот же формат, что в cookie `ar_filters_<tableId>` и в URL-параметре `flt` (дрилдаун с главной).
+ * @param {unknown} raw
+ * @param {{ key: string, filter?: string }[]} columnDefs
+ * @returns {Record<string, object>}
+ */
+export function sanitizeFilterState(raw, columnDefs) {
+  const allowed = new Map(columnDefs.filter((c) => c.filter).map((c) => [c.key, c.filter]))
+  if (!raw || typeof raw !== 'object') return {}
+  const out = {}
+  for (const [key, state] of Object.entries(raw)) {
+    const filterType = allowed.get(key)
+    if (!filterType || !state || typeof state !== 'object') continue
+    if (filterType === 'text' && state.type === 'text' && typeof state.contains === 'string') {
+      const q = state.contains.trim()
+      if (q) out[key] = { type: 'text', contains: state.contains }
+    } else if (filterType === 'enum' || filterType === 'bool') {
+      if (state.mode === 'none') {
+        out[key] = { type: filterType, mode: 'none' }
+      } else if (state.mode === 'subset' && Array.isArray(state.selected)) {
+        const selected = state.selected.filter((v) => typeof v === 'string')
+        if (selected.length) out[key] = { type: filterType, mode: 'subset', selected }
+      } else if (Array.isArray(state.selected) && state.selected.length) {
+        out[key] = { type: filterType, mode: 'subset', selected: state.selected.filter((v) => typeof v === 'string') }
+      }
+    }
+  }
+  return out
+}
+
+/**
  * @param {string} tableId
  * @param {{ key: string, filter?: string }[]} columnDefs
  * @returns {Record<string, object>}
  */
 export function getFilterPref(tableId, columnDefs) {
-  const allowed = new Map(columnDefs.filter((c) => c.filter).map((c) => [c.key, c.filter]))
   const prefix = getConfig().ARR_FILTER_COOKIE ?? 'ar_filters_'
   const raw = getCookie(prefix + tableId)
   if (!raw) return {}
   try {
-    const o = JSON.parse(raw)
-    if (!o || typeof o !== 'object') return {}
-    const out = {}
-    for (const [key, state] of Object.entries(o)) {
-      const filterType = allowed.get(key)
-      if (!filterType || !state || typeof state !== 'object') continue
-      if (filterType === 'text' && state.type === 'text' && typeof state.contains === 'string') {
-        const q = state.contains.trim()
-        if (q) out[key] = { type: 'text', contains: state.contains }
-      } else if (filterType === 'enum' || filterType === 'bool') {
-        if (state.mode === 'none') {
-          out[key] = { type: filterType, mode: 'none' }
-        } else if (state.mode === 'subset' && Array.isArray(state.selected)) {
-          const selected = state.selected.filter((v) => typeof v === 'string')
-          if (selected.length) out[key] = { type: filterType, mode: 'subset', selected }
-        } else if (Array.isArray(state.selected) && state.selected.length) {
-          out[key] = { type: filterType, mode: 'subset', selected: state.selected.filter((v) => typeof v === 'string') }
-        }
-      }
-    }
-    return out
+    return sanitizeFilterState(JSON.parse(raw), columnDefs)
   } catch (_) {
     return {}
   }

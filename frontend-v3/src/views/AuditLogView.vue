@@ -174,14 +174,17 @@ const exporting = ref(false)
 const error = ref('')
 const selected = ref(null)
 const route = useRoute()
+// Параметры из URL поддержаны для дрилдауна с главной (docs/home-dashboard-metrics.md §6, issue #172):
+// `?search=<автор>`, `?entity_type=<код>`, а также from/to/action/source.
+const q = (key) => String((Array.isArray(route.query[key]) ? route.query[key][0] : route.query[key]) || '')
 const filters = ref({
-  from: '',
-  to: '',
-  entity_type: String(route.query.entity_type || ''),
-  entity_id: String(route.query.entity_id || ''),
-  action: '',
-  source: '',
-  search: '',
+  from: q('from'),
+  to: q('to'),
+  entity_type: q('entity_type'),
+  entity_id: q('entity_id'),
+  action: q('action'),
+  source: q('source'),
+  search: q('search'),
 })
 
 const page = computed(() => Math.floor(offset.value / limit) + 1)

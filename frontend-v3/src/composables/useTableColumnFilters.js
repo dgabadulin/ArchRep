@@ -100,11 +100,23 @@ export function useTableColumnFilters(tableId, columnDefs, getRows, getCellValue
     persistFilters()
   }
 
+  /**
+   * Применить фильтры извне (дрилдаун с главной, URL-параметр `flt`): заменяет текущие
+   * фильтры колонок и сохраняет их в cookie (docs/home-dashboard-metrics.md §6).
+   * @param {Record<string, object>} state уже проверенное состояние (sanitizeFilterState)
+   */
+  function applyExternalFilterState(state) {
+    filterState.value = { ...state }
+    openFilterKey.value = null
+    persistFilters()
+  }
+
   return {
     filterState,
     filteredRows,
     openFilterKey,
     applyFilterFromMenu,
+    applyExternalFilterState,
     resetFilters,
     toggleFilterMenu,
     cancelFilterMenu,

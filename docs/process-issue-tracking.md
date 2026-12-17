@@ -32,6 +32,7 @@
 | `technology-matrix-spec.md` | Матрица технологий системы: уровни × технологические области, ИБ-тег, копирование модулей | [#146](https://github.com/dgabadulin/ArchRep/issues/146) |
 | `system-continuity.md` | Непрерывность ИС: критичность, RTO/RPO/SLA, резервное копирование, последствия простоя | [#156](https://github.com/dgabadulin/ArchRep/issues/156) |
 | `system-nma-inventory-number.md` | Инвентарный номер НМА (вкладка «Прочее» карточки ИС) | [#157](https://github.com/dgabadulin/ArchRep/issues/157) |
+| `home-dashboard-metrics.md` | Главная: мини-дашборды метрик каталога (18 показателей, дрилдаун с фильтром, право `dashboard:metrics:read`) | [#172](https://github.com/dgabadulin/ArchRep/issues/172) |
 
 **Закрытые (справочно):** страница **Настройки → Сервисные операции** и перенос пересборки потоков — [#39](https://github.com/dgabadulin/ArchRep/issues/39) (закрыт).
 
