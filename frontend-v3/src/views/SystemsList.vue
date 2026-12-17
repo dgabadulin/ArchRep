@@ -144,8 +144,8 @@ const columns = applyRegistryFilters([
   // «Прочее» (issue #157): инвентарный номер НМА.
   { key: 'nma_inventory_number', label: 'Инв. номер НМА', defaultVisible: false },
   // Производные признаки для дрилдауна с главной (docs/home-dashboard-metrics.md §6.1, issue #172).
-  { key: 'is_company', label: 'Система компании (база)', defaultVisible: false, filter: 'bool' },
-  { key: 'is_module', label: 'Модуль (есть родитель)', defaultVisible: false, filter: 'bool' },
+  { key: 'is_company', label: 'ИС компании', defaultVisible: false, filter: 'bool' },
+  { key: 'is_module', label: 'Модуль ИС', defaultVisible: false, filter: 'bool' },
   { key: 'has_business_functions', label: 'Есть бизнес-функции', defaultVisible: false, filter: 'bool' },
   { key: 'has_business_services', label: 'Есть бизнес-сервисы', defaultVisible: false, filter: 'bool' },
   { key: 'has_flows', label: 'Есть интеграционные потоки', defaultVisible: false, filter: 'bool' },

@@ -5,7 +5,7 @@
  *
  * Принципы:
  *  - состав дашбордов зафиксирован в коде (решение владельца);
- *  - база систем — корневые ИС с указанной организацией-владельцем;
+ *  - охват расчёта (ИС компании) — ИС с указанной организацией-владельцем без модулей;
  *  - метрики считаются на сервере; право на сводку — dashboard_metrics:read;
  *  - дрилдаун — ссылка у каждого показателя; формируется здесь и только при наличии
  *    права соответствующего реестра (иначе href=null + lockReason).
@@ -241,9 +241,16 @@ const SQL_AUDIT_ENTITIES = `
   LIMIT 8
 `;
 
+/** Общее число изменений за 7 дней (знаменатель для №17–№18; строки по группам — с LIMIT). */
+const SQL_AUDIT_TOTAL = `
+  SELECT count(*)::int AS c
+  FROM archrep.ar_change_log
+  WHERE changed_at >= now() - interval '7 days'
+`;
+
 async function loadData(pool) {
   const rows = async (sql) => (await pool.query(sql)).rows;
-  const [partition, baseSystems, flows, tech, web, certs, domains, gaps, infra, auditAuthors, auditEntities] = await Promise.all([
+  const [partition, baseSystems, flows, tech, web, certs, domains, gaps, infra, auditAuthors, auditEntities, auditTotal] = await Promise.all([
     rows(SQL_SYSTEMS_PARTITION),
     rows(SQL_SYSTEMS_BASE),
     rows(SQL_FLOWS),
@@ -255,6 +262,7 @@ async function loadData(pool) {
     rows(SQL_INFRASTRUCTURE),
     rows(SQL_AUDIT_AUTHORS),
     rows(SQL_AUDIT_ENTITIES),
+    rows(SQL_AUDIT_TOTAL),
   ]);
   return {
     part: partition[0] || {},
@@ -268,6 +276,7 @@ async function loadData(pool) {
     infra: infra[0] || {},
     auditAuthors,
     auditEntities,
+    auditTotal: (auditTotal[0] || {}).c || 0,
   };
 }
 const REG = {
@@ -319,19 +328,19 @@ function buildSystemsDonut(d, perms) {
   const total = p.total || 0;
   const baseExternal = (p.base || 0) - (p.base_company || 0);
   const items = [
-    item('base_company', 'системы компании (база)', p.base_company || 0, {
+    item('base_company', 'ИС компании', p.base_company || 0, {
       color: COLORS.green,
       ...drill(perms, REG.systems, { is_company: boolFilter('Да') }),
     }),
-    item('external', 'внешние системы', p.external || 0, {
+    item('external', 'внешние ИС', p.external || 0, {
       color: COLORS.orange,
       ...drill(perms, REG.systems, { external_system: boolFilter('Да') }),
     }),
-    item('modules_internal', 'модули (внутренние)', p.modules_internal || 0, {
+    item('modules_internal', 'модули ИС', p.modules_internal || 0, {
       color: COLORS.lgreen,
       ...drill(perms, REG.systems, { is_module: boolFilter('Да'), external_system: boolFilter('Нет') }),
     }),
-    item('roots_no_owner', 'корневые без орг-владельца', p.roots_no_owner_internal || 0, {
+    item('roots_no_owner', 'ИС без организации-владельца', p.roots_no_owner_internal || 0, {
       color: COLORS.grey,
       ...drill(perms, REG.systems, {
         is_module: boolFilter('Нет'),
@@ -348,7 +357,7 @@ function buildSystemsDonut(d, perms) {
     center: { value: total, caption: 'всего систем' },
     total,
     items,
-    note: `База для остальных дашбордов — ${p.base || 0} корневых ИС с организацией-владельцем (в т.ч. ${baseExternal} внешних).`,
+    note: `Состав и качество считаются по ИС с указанной организацией-владельцем — ${p.base || 0}, включая ${baseExternal} внешних.`,
   };
 }
 
@@ -389,37 +398,47 @@ function buildTechDonut(d, perms) {
     center: { value: total, caption: 'технологий' },
     total,
     items: [
-      item('used', 'используются в системах базы', used, {
+      item('used', 'используются в ИС компании', used, {
         color: COLORS.green,
         ...drill(perms, REG.tech, null),
       }),
-      item('unused', 'не используются в системах базы', unused, {
+      item('unused', 'не используются в ИС компании', unused, {
         color: COLORS.grey,
         ...drill(perms, REG.tech, null),
       }),
     ],
+    note: 'Связь «ИС ↔ технология» — в ar_metamodel_relations (system_technology / module_technology).',
   };
 }
 
-function buildStatusBars(d, perms) {
+function buildStatusDonut(d, perms) {
   const total = d.baseSystems.length;
   const rows = countValues(d.baseSystems, (s) => (s.status || '').trim() || 'не указан');
+  const top = rows.slice(0, 6);
+  const rest = rows.slice(6);
+  const items = top.map(([label, value]) =>
+    item(label, label, value, {
+      color: statusColor(label),
+      ...drill(
+        perms,
+        REG.systems,
+        label === 'не указан' ? { status: emptyEnum() } : { status: subset('enum', [label]) },
+      ),
+    }),
+  );
+  if (rest.length) {
+    const sum = rest.reduce((acc, [, v]) => acc + v, 0);
+    items.push(item('other', `прочие (${rest.length})`, sum, { color: COLORS.grey, ...drill(perms, REG.systems, null) }));
+  }
   return {
     number: 4,
     code: 'systems_status',
-    kind: 'bars',
-    title: 'Статусы ИС (база)',
+    kind: 'donut',
+    title: 'Статусы ИС компании',
+    center: { value: total, caption: 'ИС компании' },
     total,
-    items: rows.map(([label, value]) =>
-      item(label, label, value, {
-        color: statusColor(label),
-        ...drill(
-          perms,
-          REG.systems,
-          label === 'не указан' ? { status: emptyEnum() } : { status: subset('enum', [label]) },
-        ),
-      }),
-    ),
+    items,
+    note: 'Легенда: 6 крупнейших статусов + «прочие»; полный список — в реестре ИС.',
   };
 }
 function buildCriticalityDonut(d, perms) {
@@ -430,7 +449,7 @@ function buildCriticalityDonut(d, perms) {
     number: 5,
     code: 'systems_criticality',
     kind: 'donut',
-    title: 'Критичность ИС (база)',
+    title: 'Критичность ИС компании',
     center: { value: pct(unknown, total), suffix: '%', caption: 'без критичности' },
     total,
     items: rows.map(([label, value], i) =>
@@ -453,8 +472,8 @@ function buildHostingDonut(d, perms) {
     number: 6,
     code: 'systems_hosting',
     kind: 'donut',
-    title: 'Тип хостинга (база)',
-    center: { value: total, caption: 'систем в базе' },
+    title: 'Хостинг ИС компании',
+    center: { value: total, caption: 'ИС компании' },
     total,
     items: rows.map(([label, value], i) =>
       item(label, label, value, {
@@ -472,8 +491,8 @@ function buildHostingDonut(d, perms) {
 function buildOwnerDonut(d, perms) {
   const total = d.baseSystems.length;
   const rows = countValues(d.baseSystems, (s) => (s.owner_org || '').trim() || 'не указана');
-  const top = rows.slice(0, 8);
-  const rest = rows.slice(8);
+  const top = rows.slice(0, 6);
+  const rest = rows.slice(6);
   const items = top.map(([label, value], i) =>
     item(label, label, value, {
       color: label === 'не указана' ? COLORS.slate : PALETTE[i % PALETTE.length],
@@ -494,7 +513,7 @@ function buildOwnerDonut(d, perms) {
     number: 7,
     code: 'systems_owner',
     kind: 'donut',
-    title: 'Организация-владелец (база)',
+    title: 'Организация-владелец ИС',
     center: { value: rows.length, caption: 'организаций' },
     total,
     items,
@@ -506,31 +525,33 @@ function buildSystemsQuality(d, perms) {
   const total = rows.length;
   const none = (flag) => rows.filter((s) => !s[flag]).length;
   const fullyEmptyContinuity = countFlag(rows, 'no_continuity_all');
+  const noItLead = countFlag(rows, 'no_it_lead');
   const defs = [
-    { key: 'no_nma', label: 'Нет инвентарного номера НМА', value: countFlag(rows, 'no_nma'), filters: { nma_inventory_number: emptyText() } },
+    { key: 'no_nma', label: 'Без инвентарного номера НМА', value: countFlag(rows, 'no_nma'), filters: { nma_inventory_number: emptyText() } },
     {
       key: 'no_continuity',
-      label: 'Не заполнена непрерывность (RTO/RPO/SLA)',
+      label: 'Без непрерывности (RTO/RPO/SLA)',
       value: countFlag(rows, 'no_continuity'),
-      sub: `полностью пусто: ${fullyEmptyContinuity}`,
+      sub: `полностью пусто — ${fullyEmptyContinuity}`,
       filters: { has_continuity: boolFilter('Нет') },
     },
-    { key: 'no_services', label: 'Нет привязки к бизнес-сервисам', value: none('has_business_services'), filters: { has_business_services: boolFilter('Нет') } },
+    { key: 'no_services', label: 'Без привязки к бизнес-сервисам (продуктам)', value: none('has_business_services'), filters: { has_business_services: boolFilter('Нет') } },
     { key: 'no_restore_test', label: 'Нет даты теста восстановления', value: countFlag(rows, 'no_restore_date'), filters: { last_restore_test_date: emptyText() } },
     {
       key: 'no_backup',
-      label: 'Резервное копирование не подтверждено',
+      label: 'Резервное копирование не настроено',
       value: countFlag(rows, 'no_backup'),
       filters: { backup_configured: subset('bool', ['Нет', EMPTY_LABEL]) },
     },
-    { key: 'no_flows', label: 'Нет интеграционных потоков', value: none('has_flows'), filters: { has_flows: boolFilter('Нет') } },
-    { key: 'no_bf', label: 'Нет привязки к бизнес-функциям', value: none('has_business_functions'), filters: { has_business_functions: boolFilter('Нет') } },
-    { key: 'no_tech', label: 'Не указаны технологии', value: none('has_technologies'), filters: { has_technologies: boolFilter('Нет') } },
+    { key: 'no_flows', label: 'Без единого интеграционного потока', value: none('has_flows'), filters: { has_flows: boolFilter('Нет') } },
+    { key: 'no_bf', label: 'Без привязки к бизнес-функциям', value: none('has_business_functions'), filters: { has_business_functions: boolFilter('Нет') } },
+    { key: 'no_tech', label: 'Без технологий', value: none('has_technologies'), sub: 'ни текстового поля, ни связей', filters: { has_technologies: boolFilter('Нет') } },
     { key: 'no_description', label: 'Нет описания', value: countFlag(rows, 'no_description'), filters: { description: emptyText() } },
     {
       key: 'no_business_lead',
-      label: 'Не указан бизнес-владелец',
+      label: 'Нет бизнес-лида',
       value: countFlag(rows, 'no_business_lead'),
+      sub: noItLead === 0 ? 'ИТ-лид заполнен у всех' : undefined,
       filters: { business_lead_employee_name: emptyEnum() },
     },
   ];
@@ -549,19 +570,21 @@ function buildSystemsQuality(d, perms) {
     number: 8,
     code: 'systems_quality',
     kind: 'thresholds',
-    title: 'Качество данных ИС (база)',
+    title: 'Пробелы в карточке ИС компании',
     total,
     items,
+    note: 'Порог: красный > 50 %, жёлтый 10–50 %, зелёный < 10 %.',
   };
 }
 function buildTechTypesBars(d, perms) {
   const total = d.tech.length;
   const rows = countValues(d.tech, (t) => (t.type_name || '').trim() || 'не указан');
+  const unknownCount = rows.find(([l]) => l === 'не указан')?.[1] || 0;
   return {
     number: 9,
     code: 'tech_types',
     kind: 'bars',
-    title: 'Технологии по типам',
+    title: 'Типы технологий',
     total,
     items: rows.map(([label, value], i) =>
       item(label, label, value, {
@@ -575,6 +598,7 @@ function buildTechTypesBars(d, perms) {
         ),
       }),
     ),
+    note: `Всего ${total} технологии; «не указан» — ${pct(unknownCount, total)} % (тип не заполнен).`,
   };
 }
 
@@ -603,6 +627,7 @@ function buildTechOriginStack(d, perms) {
         ...drill(perms, REG.tech, { domestic_flag: subset('bool', [EMPTY_LABEL]) }),
       }),
     ],
+    note: `В техрадаре — ${countFlag(d.tech, 'radar')} из ${total}.`,
   };
 }
 
@@ -611,11 +636,12 @@ function buildInfrastructureThresholds(d, perms) {
   const baseWithout = d.baseSystems.filter((s) => !s.has_infrastructure).length;
   const infraTotal = d.infra.total || 0;
   const infraWithout = infraTotal - (d.infra.with_systems || 0);
-  const mk = (key, label, value, total, reg, filters) => {
+  const mk = (key, label, value, total, reg, filters, sub) => {
     const percent = pct(value, total);
     return item(key, label, value, {
       percent,
       total,
+      sub,
       severity: severityFor(percent),
       ...drill(perms, reg, filters),
     });
@@ -624,13 +650,27 @@ function buildInfrastructureThresholds(d, perms) {
     number: 11,
     code: 'infrastructure',
     kind: 'thresholds',
-    title: 'Инфраструктура',
+    title: 'Инфраструктура (NetBox): связь с ИС',
     total: baseTotal,
     items: [
-      mk('base_without_infra', 'Системы базы без инфраструктуры', baseWithout, baseTotal, REG.systems, {
-        has_infrastructure: boolFilter('Нет'),
-      }),
-      mk('infra_without_systems', 'Объекты инфраструктуры без систем', infraWithout, infraTotal, REG.infra, null),
+      mk(
+        'base_without_infra',
+        'ИС компании без инфраструктуры',
+        baseWithout,
+        baseTotal,
+        REG.systems,
+        { has_infrastructure: boolFilter('Нет') },
+        'нет ни одного объекта',
+      ),
+      mk(
+        'infra_without_systems',
+        'Инфраструктура без систем',
+        infraWithout,
+        infraTotal,
+        REG.infra,
+        null,
+        'объект не привязан ни к одной ИС',
+      ),
     ],
   };
 }
@@ -673,10 +713,10 @@ function buildFlowsQuality(d, perms) {
     number: 12,
     code: 'flows_quality',
     kind: 'thresholds',
-    title: 'Качество данных потоков',
+    title: 'Интеграционные потоки: незаполненные атрибуты',
     total,
     items,
-    note: `База — ${total} потоков в эксплуатации. Поля «протокол» в модели нет: учитываются тип события, периодичность и способ передачи.`,
+    note: `Учтены потоки в эксплуатации — ${total} (всего в реестре ${d.flows.length}). Поля «протокол» в модели нет: есть периодичность, способ передачи, тип инициирующего события, передаваемые данные.`,
   };
 }
 function buildWebResourcesTiles(d, perms) {
@@ -694,6 +734,7 @@ function buildWebResourcesTiles(d, perms) {
       });
     })
     .sort((a, b) => b.value - a.value);
+  items.push(item('all', 'всего', total, { tone: 'grey', ...drill(perms, REG.web, null) }));
   return {
     number: 13,
     code: 'web_resources',
@@ -718,9 +759,10 @@ function buildExpiryTiles(data, perms, number, code, title, reg) {
     value: total,
     total,
     items: [
-      item('le30', '≤ 30 дней', le30, { tone: le30 > 0 ? 'bad' : 'ok', ...drill(perms, reg, null) }),
-      item('le90', '≤ 90 дней', le90, { tone: le90 > 0 ? 'warn' : 'ok', ...drill(perms, reg, null) }),
+      item('le30', '≤30 дн', le30, { tone: le30 > 0 ? 'bad' : 'ok', ...drill(perms, reg, null) }),
+      item('le90', '≤90 дн', le90, { tone: le90 > 0 ? 'warn' : 'ok', ...drill(perms, reg, null) }),
       item('expired', 'истекли', expired, { tone: expired > 0 ? 'bad' : 'ok', ...drill(perms, reg, null) }),
+      item('all', 'всего', total, { tone: 'grey', ...drill(perms, reg, null) }),
     ],
   };
 }
@@ -755,20 +797,32 @@ function auditHref(perms, query) {
   if (!perms.has(REG.audit.perm)) {
     return { href: null, lockReason: `Нужно право ${REG.audit.perm}` };
   }
-  return { href: `${REG.audit.path}?${query}`, lockReason: null };
+  return { href: query ? `${REG.audit.path}?${query}` : REG.audit.path, lockReason: null };
+}
+
+/** Легенда донатов аудита: топ-6 + «прочие» (в сумму прочих входит всё, что не попало в топ). */
+function auditItems(rows, total, perms, toItem) {
+  const top = rows.slice(0, 6);
+  const items = top.map((r, i) => toItem(r, i));
+  const shown = top.reduce((acc, r) => acc + (r.c || 0), 0);
+  const rest = total - shown;
+  if (rows.length > 0 && rest > 0) {
+    items.push(item('other', 'прочие', rest, { color: COLORS.grey, ...auditHref(perms, '') }));
+  }
+  return items;
 }
 
 function buildAuditAuthors(d, perms) {
   const rows = d.auditAuthors || [];
-  const total = rows.reduce((acc, r) => acc + (r.c || 0), 0);
+  const total = d.auditTotal || rows.reduce((acc, r) => acc + (r.c || 0), 0);
   return {
     number: 17,
     code: 'audit_authors',
     kind: 'donut',
     title: 'Изменения за 7 дней: авторы',
-    center: { value: total, caption: 'изменений' },
+    center: { value: total, caption: 'изменений за 7 дней' },
     total,
-    items: rows.map((r, i) =>
+    items: auditItems(rows, total, perms, (r, i) =>
       item(r.label, r.label, r.c || 0, {
         color: PALETTE[i % PALETTE.length],
         ...auditHref(perms, `search=${encodeURIComponent(r.label)}`),
@@ -782,15 +836,15 @@ function buildAuditAuthors(d, perms) {
 
 function buildAuditEntities(d, perms) {
   const rows = d.auditEntities || [];
-  const total = rows.reduce((acc, r) => acc + (r.c || 0), 0);
+  const total = d.auditTotal || rows.reduce((acc, r) => acc + (r.c || 0), 0);
   return {
     number: 18,
     code: 'audit_entities',
     kind: 'donut',
     title: 'Изменения за 7 дней: типы сущностей',
-    center: { value: total, caption: 'изменений' },
+    center: { value: total, caption: 'изменений за 7 дней' },
     total,
-    items: rows.map((r, i) =>
+    items: auditItems(rows, total, perms, (r, i) =>
       item(r.code || r.label, r.label, r.c || 0, {
         color: PALETTE[i % PALETTE.length],
         ...auditHref(perms, `entity_type=${encodeURIComponent(r.code || '')}`),
@@ -801,18 +855,40 @@ function buildAuditEntities(d, perms) {
       : 'За последние 7 дней изменений в журнале нет.',
   };
 }
+/** Ширина карточки в 12-колоночной сетке главной (docs/home-dashboard-metrics.md §7, вариант A). */
+const DASH_SPANS = {
+  systems: 4,
+  flows: 4,
+  technologies: 4,
+  systems_status: 3,
+  systems_criticality: 3,
+  systems_hosting: 3,
+  systems_owner: 3,
+  systems_quality: 12,
+  flows_quality: 6,
+  infrastructure: 6,
+  tech_types: 6,
+  tech_origin: 6,
+  web_resources: 3,
+  certificates: 3,
+  domains: 3,
+  gaps: 3,
+  audit_authors: 6,
+  audit_entities: 6,
+};
+
+/** Секции главной: в каждом ряду — карточки одного типа (донаты / пороги / бары / плитки). */
 const SECTIONS = [
-  { title: 'Объём каталога', layout: 'grid-3', codes: ['systems', 'flows', 'technologies'] },
+  { title: 'Объём каталога', codes: ['systems', 'flows', 'technologies'] },
   {
-    title: 'Состав ИС (база)',
-    layout: 'grid-2',
+    title: 'Информационные системы компании',
     codes: ['systems_status', 'systems_criticality', 'systems_hosting', 'systems_owner'],
   },
-  { title: 'Качество данных ИС и технологии', layout: 'grid-2', codes: ['systems_quality', 'tech_types'] },
-  { title: 'Технологии и инфраструктура', layout: 'grid-2', codes: ['tech_origin', 'infrastructure'] },
-  { title: 'Потоки и веб-ресурсы', layout: 'grid-2', codes: ['flows_quality', 'web_resources'] },
-  { title: 'Риски и сроки', layout: 'grid-3', codes: ['certificates', 'domains', 'gaps'] },
-  { title: 'Активность журнала изменений', layout: 'grid-2', codes: ['audit_authors', 'audit_entities'] },
+  { title: 'Качество данных ИС компании', codes: ['systems_quality'] },
+  { title: 'Потоки и инфраструктура', codes: ['flows_quality', 'infrastructure'] },
+  { title: 'Технологии', codes: ['tech_types', 'tech_origin'] },
+  { title: 'Реестры и сроки', codes: ['web_resources', 'certificates', 'domains', 'gaps'] },
+  { title: 'Активность журнала изменений', codes: ['audit_authors', 'audit_entities'] },
 ];
 
 function buildDashboards(data, perms) {
@@ -820,7 +896,7 @@ function buildDashboards(data, perms) {
     buildSystemsDonut(data, perms),
     buildFlowsDonut(data, perms),
     buildTechDonut(data, perms),
-    buildStatusBars(data, perms),
+    buildStatusDonut(data, perms),
     buildCriticalityDonut(data, perms),
     buildHostingDonut(data, perms),
     buildOwnerDonut(data, perms),
@@ -836,10 +912,10 @@ function buildDashboards(data, perms) {
     buildAuditAuthors(data, perms),
     buildAuditEntities(data, perms),
   ];
+  for (const d of dashboards) d.span = DASH_SPANS[d.code] || 12;
   const byCode = new Map(dashboards.map((d) => [d.code, d]));
   const sections = SECTIONS.map((s) => ({
     title: s.title,
-    layout: s.layout,
     dashboards: s.codes.map((c) => byCode.get(c)).filter(Boolean),
   }));
   return { dashboards, sections };

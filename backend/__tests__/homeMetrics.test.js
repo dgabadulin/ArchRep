@@ -70,6 +70,7 @@ function fakePool() {
     if (sql.includes('ar_infrastructure_objects')) return [{ total: 5, with_systems: 2 }];
     if (sql.includes('actor_display_name')) return [{ label: 'Иванов И.И.', c: 3 }];
     if (sql.includes('ar_change_log l')) return [{ label: 'Информационные системы', code: 'system', c: 5 }];
+    if (sql.includes('ar_change_log')) return [{ c: 5 }];
     return [];
   };
   return { query: async (sql) => ({ rows: rowsFor(sql) }) };
@@ -141,7 +142,20 @@ test('№8 качество ИС: пробелы и severity', async () => {
   assert.equal(nma.percent, 25);
   const cont = d.items.find((i) => i.key === 'no_continuity');
   assert.equal(cont.value, 1);
-  assert.equal(cont.sub, 'полностью пусто: 1');
+  assert.equal(cont.sub, 'полностью пусто — 1');
+});
+
+test('секции и ширина карточек (вариант A)', async () => {
+  const res = await hm.buildHomeMetrics(fakePool(), ['dashboard_metrics:read']);
+  for (const d of res.dashboards) assert.ok(typeof d.span === 'number' && d.span > 0, d.code);
+  for (const s of res.sections) {
+    assert.equal(
+      s.dashboards.reduce((acc, d) => acc + d.span, 0),
+      12,
+      `сумма span в ряду «${s.title}» должна быть 12`,
+    );
+  }
+  assert.equal(res.dashboards[3].kind, 'donut', '№4 статусы — донат');
 });
 
 test('№17–№18: данные есть без audit:read, но переход закрыт', async () => {
