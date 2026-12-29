@@ -33,8 +33,9 @@ export function useTableColumnFilters(tableId, columnDefs, getRows, getCellValue
     return columnDefs.find((c) => c.key === key)
   }
 
+  /** Значения колонки для меню: из всей выборки, без учёта фильтров других колонок. */
   function distinctForColumn(key) {
-    return getDistinctValues(getRows(), columnDefs, filterState.value, getCellValue, key)
+    return getDistinctValues(getRows(), getCellValue, key)
   }
 
   function columnFilterActive(key) {
@@ -42,6 +43,13 @@ export function useTableColumnFilters(tableId, columnDefs, getRows, getCellValue
     if (!col) return false
     return isColumnFilterActive(key, col, filterState.value)
   }
+
+  /** Ключи колонок с активными фильтрами (счётчик и подсказка в пустом результате). */
+  const activeFilterKeys = computed(() =>
+    columnDefs
+      .filter((col) => col.filter && isColumnFilterActive(col.key, col, filterState.value))
+      .map((col) => col.key),
+  )
 
   function getTextFilter(key) {
     return filterState.value[key]?.contains ?? ''
@@ -71,6 +79,11 @@ export function useTableColumnFilters(tableId, columnDefs, getRows, getCellValue
     const col = getColDef(key)
     if (!col) return
 
+    if (payload.type === 'reset') {
+      resetColumnFilter(key)
+      return
+    }
+
     const next = { ...filterState.value }
 
     if (payload.type === 'text') {
@@ -81,7 +94,10 @@ export function useTableColumnFilters(tableId, columnDefs, getRows, getCellValue
       const distinct = distinctForColumn(key)
       const checked = Array.isArray(payload.checked) ? payload.checked : []
       if (checked.length === 0) {
-        next[key] = { type: col.filter, mode: 'none' }
+        // Пустой список значений (в выборке нет строк) — «Выбрать все» + ОК означает «снять
+        // фильтр», а не «скрыть все строки»: иначе пользователь остаётся с пустым гридом без выхода.
+        if (distinct.length === 0) delete next[key]
+        else next[key] = { type: col.filter, mode: 'none' }
       } else if (checked.length >= distinct.length) {
         delete next[key]
       } else {
@@ -89,6 +105,15 @@ export function useTableColumnFilters(tableId, columnDefs, getRows, getCellValue
       }
     }
 
+    filterState.value = next
+    openFilterKey.value = null
+    persistFilters()
+  }
+
+  /** Снять фильтр одной колонки (кнопка «Сбросить фильтр» в меню). */
+  function resetColumnFilter(key) {
+    const next = { ...filterState.value }
+    delete next[key]
     filterState.value = next
     openFilterKey.value = null
     persistFilters()
@@ -115,9 +140,11 @@ export function useTableColumnFilters(tableId, columnDefs, getRows, getCellValue
     filterState,
     filteredRows,
     openFilterKey,
+    activeFilterKeys,
     applyFilterFromMenu,
     applyExternalFilterState,
     resetFilters,
+    resetColumnFilter,
     toggleFilterMenu,
     cancelFilterMenu,
     distinctForColumn,

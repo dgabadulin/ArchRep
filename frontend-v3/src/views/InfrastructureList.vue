@@ -9,6 +9,8 @@
         :col-picker-open="colPickerOpen"
         @toggle-cols="colPickerOpen = !colPickerOpen"
         @close-cols="colPickerOpen = false"
+        :filters-count="activeFilterCount"
+        @reset-filters="resetFilters"
         @toggle-col="toggleCol"
       />
     </div>
@@ -42,6 +44,8 @@
       :distinct-for-column="distinctForColumn"
       :apply-filter-from-menu="applyFilterFromMenu"
       :cancel-filter-menu="cancelFilterMenu"
+      :reset-filters="resetFilters"
+      :active-filter-labels="activeFilterLabels"
     >
       <template #cell="{ row, columnKey }">
         <template v-if="columnKey === 'name'">
@@ -144,6 +148,8 @@ const {
   toggleCol,
   onFilterClickOutside,
   resetFilters,
+  activeFilterCount,
+  activeFilterLabels,
   toggleFilterMenu,
   cancelFilterMenu,
   distinctForColumn,

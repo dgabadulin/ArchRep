@@ -13,6 +13,8 @@
         :col-picker-open="colPickerOpen"
         @toggle-cols="colPickerOpen = !colPickerOpen"
         @close-cols="colPickerOpen = false"
+        :filters-count="activeFilterCount"
+        @reset-filters="resetFilters"
         @toggle-col="toggleCol"
         @bulk="bulk.toggleBulk"
       />
@@ -53,6 +55,8 @@
       :distinct-for-column="distinctForColumn"
       :apply-filter-from-menu="applyFilterFromMenu"
       :cancel-filter-menu="cancelFilterMenu"
+      :reset-filters="resetFilters"
+      :active-filter-labels="activeFilterLabels"
       @cell-change="bulk.setCell"
       @toggle-row="bulk.setSelected"
       @toggle-page="bulk.setPageSelected"
@@ -149,6 +153,8 @@ const {
   toggleCol,
   onFilterClickOutside,
   resetFilters,
+  activeFilterCount,
+  activeFilterLabels,
   toggleFilterMenu,
   cancelFilterMenu,
   distinctForColumn,

@@ -73,7 +73,23 @@
         </template>
       </tbody>
     </table>
-    <p v-if="rows.length === 0" class="empty">{{ emptyText }}</p>
+    <p v-if="rows.length === 0" class="empty">
+      {{ emptyText }}
+      <template v-if="activeFilterLabels.length">
+        <br />
+        <span class="empty-filters">
+          Активны фильтры по колонкам: {{ activeFilterLabels.join(', ') }}.
+          <button
+            v-if="resetFilters"
+            type="button"
+            class="empty-filters__reset"
+            @click="resetFilters()"
+          >
+            Сбросить фильтры
+          </button>
+        </span>
+      </template>
+    </p>
     <div v-if="paginate && rows.length > 0" class="table-pager">
       <span class="table-pager__info">
         Показано {{ rangeStart }}–{{ rangeEnd }} из {{ rows.length }} · строк на странице: {{ effectivePageSize }}
@@ -100,8 +116,10 @@
       :initial-text="getTextFilter(openFilterKey)"
       :initial-checked="getEnumCheckedForMenu(openFilterKey)"
       :distinct-values="distinctForColumn(openFilterKey)"
+      :filter-active="columnFilterActive(openFilterKey)"
       :anchor="headerRefs[openFilterKey]"
       @ok="applyFilterFromMenu(openFilterKey, $event)"
+      @reset="applyFilterFromMenu(openFilterKey, { type: 'reset' })"
       @cancel="cancelFilterMenu"
     />
   </div>
@@ -148,6 +166,10 @@ const props = defineProps({
   distinctForColumn: { type: Function, required: true },
   applyFilterFromMenu: { type: Function, required: true },
   cancelFilterMenu: { type: Function, required: true },
+  /** Подписи колонок с активными фильтрами — для подсказки в пустом результате. */
+  activeFilterLabels: { type: Array, default: () => [] },
+  /** Сброс всех колоночных фильтров (null — кнопка не показывается). */
+  resetFilters: { type: Function, default: null },
   cellValue: { type: Function, default: null },
   /** false — отключить клиентскую пагинацию (например для маленькой встроенной таблицы). */
   paginate: { type: Boolean, default: true },
@@ -532,6 +554,20 @@ watch(currentPage, () => {
 /* Якорь возврата (issue #135): строка-якорь встаёт первой с небольшим отступом. */
 .table tbody tr {
   scroll-margin-top: 0.5rem;
+}
+/* Пустой результат при активных колоночных фильтрах: объясняем причину и даём выход. */
+.empty-filters {
+  font-size: 0.85rem;
+  color: var(--ar-muted);
+}
+.empty-filters__reset {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: inherit;
+  color: var(--ar-link);
+  cursor: pointer;
+  text-decoration: underline;
 }
 .table-pager {
   display: flex;

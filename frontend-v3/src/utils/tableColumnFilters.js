@@ -122,13 +122,11 @@ export function rowMatchesColumnFilter(row, key, filterState, colDef, getCellVal
  * @param {{ key: string, filter?: string }[]} columnDefs
  * @param {Record<string, object>} filterState
  * @param {(row: object, key: string) => unknown} getCellValue
- * @param {string|null} [excludeKey]
  */
-export function applyColumnFilters(rows, columnDefs, filterState, getCellValue, excludeKey = null) {
+export function applyColumnFilters(rows, columnDefs, filterState, getCellValue) {
   const filterCols = columnDefs.filter((c) => c.filter && c.key !== 'actions')
   return rows.filter((row) => {
     for (const col of filterCols) {
-      if (excludeKey && col.key === excludeKey) continue
       if (!rowMatchesColumnFilter(row, col.key, filterState, col, getCellValue)) {
         return false
       }
@@ -138,16 +136,21 @@ export function applyColumnFilters(rows, columnDefs, filterState, getCellValue, 
 }
 
 /**
+ * Значения колонки для enum/bool-меню — из **всей** текущей выборки (после глобального поиска
+ * и ответа API), без учёта фильтров других колонок.
+ *
+ * Каскад («значения, оставшиеся после других фильтров») убран намеренно: при взаимоисключающих
+ * фильтрах список схлопывался в «Нет значений», отметить было нечего, и снять фильтр с колонки
+ * становилось невозможно — состояние `mode: none` уходило в cookie и переживало F5.
+ * Полный список гарантирует, что в меню всегда есть что выбрать и что снять.
+ *
  * @param {object[]} rows
- * @param {{ key: string, filter?: string }[]} columnDefs
- * @param {Record<string, object>} filterState
  * @param {(row: object, key: string) => unknown} getCellValue
  * @param {string} key
  */
-export function getDistinctValues(rows, columnDefs, filterState, getCellValue, key) {
-  const base = applyColumnFilters(rows, columnDefs, filterState, getCellValue, key)
+export function getDistinctValues(rows, getCellValue, key) {
   const set = new Set()
-  for (const row of base) {
+  for (const row of rows) {
     set.add(normalizeFilterDisplayValue(getCellValue(row, key)))
   }
   return [...set].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))

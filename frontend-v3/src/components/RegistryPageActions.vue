@@ -26,6 +26,18 @@
       <Download v-else :size="18" aria-hidden="true" />
     </button>
 
+    <button
+      v-if="filtersCount > 0"
+      type="button"
+      class="icon-btn active"
+      :aria-label="resetFiltersLabel"
+      :title="resetFiltersLabel"
+      @click="$emit('reset-filters')"
+    >
+      <FilterX :size="18" aria-hidden="true" />
+      <span class="icon-btn__badge">{{ filtersCount }}</span>
+    </button>
+
     <RegistryColumnPicker
       :columns="columns"
       :visible-cols="visibleCols"
@@ -68,10 +80,11 @@
  * ≤ 980 px primary тоже становится иконкой (лейбл скрывается, доступное имя остаётся).
  * См. docs/registry-action-bar.md.
  */
-import { Download, Loader2, Pencil, Plus } from 'lucide-vue-next'
+import { computed } from 'vue'
+import { Download, FilterX, Loader2, Pencil, Plus } from 'lucide-vue-next'
 import RegistryColumnPicker from './RegistryColumnPicker.vue'
 
-defineProps({
+const props = defineProps({
   primaryLabel: { type: String, default: '' },
   primaryTo: { type: [String, Object], default: null },
   showPrimary: { type: Boolean, default: true },
@@ -83,12 +96,18 @@ defineProps({
   showBulk: { type: Boolean, default: false },
   bulkActive: { type: Boolean, default: false },
   bulkLabel: { type: String, default: 'Массовые изменения' },
+  /** Колонок с активным фильтром: 0 — кнопка сброса не показывается. */
+  filtersCount: { type: Number, default: 0 },
   columns: { type: Array, required: true },
   visibleCols: { type: Array, required: true },
   colPickerOpen: { type: Boolean, default: false },
 })
 
-defineEmits(['export', 'bulk', 'toggle-cols', 'close-cols', 'toggle-col', 'primary'])
+defineEmits(['export', 'bulk', 'toggle-cols', 'close-cols', 'toggle-col', 'primary', 'reset-filters'])
+
+const resetFiltersLabel = computed(() =>
+  props.filtersCount > 1 ? `Сбросить фильтры (${props.filtersCount})` : 'Сбросить фильтры',
+)
 </script>
 
 <style scoped>
@@ -100,6 +119,7 @@ defineEmits(['export', 'bulk', 'toggle-cols', 'close-cols', 'toggle-col', 'prima
   margin-left: auto;
 }
 .icon-btn {
+  position: relative;
   width: 36px;
   height: 36px;
   display: inline-flex;
@@ -111,6 +131,24 @@ defineEmits(['export', 'bulk', 'toggle-cols', 'close-cols', 'toggle-col', 'prima
   color: var(--ar-text);
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+/* Счётчик колонок с активным фильтром на иконке «Сбросить фильтры». */
+.icon-btn__badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: var(--ar-accent);
+  color: #fff;
+  font-size: 0.65rem;
+  line-height: 1;
 }
 .icon-btn:hover:not(:disabled) {
   background: var(--ar-row-hover);

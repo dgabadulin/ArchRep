@@ -39,6 +39,15 @@
       </template>
 
       <div class="col-filter-footer">
+        <button
+          v-if="filterActive"
+          type="button"
+          class="col-filter-link col-filter-reset"
+          title="Снять фильтр с этой колонки"
+          @click="$emit('reset')"
+        >
+          Сбросить фильтр
+        </button>
         <button type="button" class="btn btn-primary btn-sm" @click="confirm">ОК</button>
         <button type="button" class="btn btn-secondary btn-sm" @click="$emit('cancel')">Отмена</button>
       </div>
@@ -54,11 +63,13 @@ const props = defineProps({
   initialText: { type: String, default: '' },
   initialChecked: { type: Array, default: () => [] },
   distinctValues: { type: Array, default: () => [] },
+  /** По колонке уже применён фильтр — показываем «Сбросить фильтр» */
+  filterActive: { type: Boolean, default: false },
   /** HTMLElement заголовка колонки (th) — для позиционирования */
   anchor: { type: Object, default: null },
 })
 
-const emit = defineEmits(['ok', 'cancel'])
+const emit = defineEmits(['ok', 'cancel', 'reset'])
 
 const textDraft = ref(props.initialText)
 const checkedSet = ref(new Set(props.initialChecked))
@@ -226,10 +237,15 @@ function confirm() {
   display: flex;
   gap: 0.5rem;
   justify-content: flex-end;
+  align-items: center;
   margin-top: 0.65rem;
   padding-top: 0.5rem;
   border-top: 1px solid var(--ar-border);
   flex-shrink: 0;
+}
+/* «Сбросить фильтр» — слева от ОК/Отмена: сброс доступен всегда, пока фильтр колонки активен. */
+.col-filter-reset {
+  margin-right: auto;
 }
 .btn-sm {
   padding: 0.35rem 0.75rem;

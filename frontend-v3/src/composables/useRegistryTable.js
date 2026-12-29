@@ -1,5 +1,5 @@
 import { ref, computed, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { getVisibleColumns, setVisibleColumns, getSortPref, setSortPref } from '../utils/tableColumns'
 import { useTableColumnFilters } from './useTableColumnFilters'
 import { sanitizeFilterState } from '../utils/tableColumnFilters'
@@ -29,6 +29,7 @@ export function useRegistryTable(options) {
   const filters = useTableColumnFilters(tableId, columns, () => rows.value, cellValue)
 
   const route = useRoute()
+  const router = useRouter()
 
   /**
    * Дрилдаун с главной страницы: `?flt=<JSON filterState>` применяется к колонкам реестра
@@ -54,6 +55,26 @@ export function useRegistryTable(options) {
 
   applyQueryFilters()
   watch(() => route?.query?.flt, applyQueryFilters)
+
+  /**
+   * Фильтры изменены пользователем (меню колонки, сброс) — дрилдаун-параметр `flt` из URL убираем:
+   * иначе после сброса F5 возвращал бы прежний фильтр из адресной строки вопреки состоянию экрана.
+   * Само состояние при этом хранится в cookie (`ar_filters_<tableId>`).
+   */
+  watch(
+    filters.filterState,
+    () => {
+      if (!route?.query?.flt) return
+      const query = { ...route.query }
+      delete query.flt
+      router.replace({ query })
+    },
+    { deep: true },
+  )
+
+  /** Сколько колонок отфильтровано и как они называются (для кнопки и подсказки «Нет записей»). */
+  const activeFilterCount = computed(() => filters.activeFilterKeys.value.length)
+  const activeFilterLabels = computed(() => filters.activeFilterKeys.value.map((key) => colLabel(key)))
 
   const displayRows = computed(() => {
     const key = sortKey.value
@@ -157,6 +178,8 @@ export function useRegistryTable(options) {
     toggleCol,
     onFilterClickOutside,
     exportExcel,
+    activeFilterCount,
+    activeFilterLabels,
     ...filters,
   }
 }
