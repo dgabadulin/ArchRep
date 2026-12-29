@@ -38,16 +38,18 @@
         </div>
       </template>
 
-      <div class="col-filter-footer">
+      <div v-if="filterActive" class="col-filter-reset-row">
         <button
-          v-if="filterActive"
           type="button"
-          class="col-filter-link col-filter-reset"
+          class="col-filter-link"
           title="Снять фильтр с этой колонки"
           @click="$emit('reset')"
         >
           Сбросить фильтр
         </button>
+      </div>
+
+      <div class="col-filter-footer">
         <button type="button" class="btn btn-primary btn-sm" @click="confirm">ОК</button>
         <button type="button" class="btn btn-secondary btn-sm" @click="$emit('cancel')">Отмена</button>
       </div>
@@ -243,9 +245,15 @@ function confirm() {
   border-top: 1px solid var(--ar-border);
   flex-shrink: 0;
 }
-/* «Сбросить фильтр» — слева от ОК/Отмена: сброс доступен всегда, пока фильтр колонки активен. */
-.col-filter-reset {
-  margin-right: auto;
+/* «Сбросить фильтр» — отдельная строка над ОК/Отмена: в узком меню (колонки с длинными
+   подписями, ширина ограничена шириной заголовка) ссылка не делит место с кнопками и не
+   обрезается по краю. */
+.col-filter-reset-row {
+  margin-top: 0.5rem;
+  flex-shrink: 0;
+}
+.col-filter-reset-row .col-filter-link {
+  white-space: nowrap;
 }
 .btn-sm {
   padding: 0.35rem 0.75rem;
